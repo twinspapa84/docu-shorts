@@ -187,11 +187,25 @@ SCRIPT_PROMPT = (
     "- 문장은 짧게 끊되 말하듯 자연스럽게. 감정은 절제하고 사실만. 추측은 추측이라고만 말한다\n"
     "- narration은 자막으로도 나간다: 한글·숫자·기본 문장부호만 쓴다. "
     "영문·한자·괄호 병기·따옴표·이모지·번호·불릿 금지. 외국 이름은 한글 표기만\n\n"
+    "첫 3초 훅 (컷 1) — 스크롤을 멈추게 하는 한 문장:\n"
+    "- 뉴스 리포트식 도입은 금지. '2024년 3월, 부산에서 한 남성이 실종되었습니다'처럼 "
+    "날짜·연도·장소·인물을 차례로 나열하며 시작하지 마라\n"
+    "- 사건에서 가장 충격적인 순간이나 기이한 의문을 첫 문장에 바로 던진다 "
+    "(예: '아버지 차를 대신 탔을 뿐인데, 시동이 걸리자마자 폭발했습니다.', "
+    "'그 남자는 12년 동안 죽은 아내와 저녁을 먹었습니다.')\n"
+    "- 컷 1은 장면 하나로 끝낸다. 날짜·지명·경위는 컷 2 이후에 풀어라\n\n"
+    "마무리 (컷 6) — 댓글을 부르는 질문:\n"
+    "- '우리는 앞으로 어떤 이야기를 알게 될까요?', '진실은 무엇일까요?', "
+    "'여러분의 생각은 어떠신가요?' 같은 추상적·번역투 마무리는 금지\n"
+    "- 사건에 남은 두 가지 가설이나 쟁점을 한 문장으로 짚고, "
+    "'여러분은 어느 쪽이라고 보시나요?'처럼 구체적인 양자택일 질문으로 끝낸다 "
+    "(예: '경찰은 사고라고 했지만 유족은 누군가 일부러 그랬다고 봅니다. "
+    "여러분은 어느 쪽이라고 보시나요?')\n\n"
     "형식:\n"
     "- title: 한국어 제목(24자 이내). 클릭을 부르는 한 문장. 따옴표·이모지·해시태그 금지\n"
     "- cuts: 정확히 6개. 각 컷은 {{\"narration\": 한국어 나레이션, \"image_prompt\": 영어 이미지 묘사}}\n"
-    "- 각 narration은 공백 포함 55~70자. 6컷 합계 340~420자 (약 45초 분량이다. 짧으면 안 된다)\n"
-    "- 1컷 첫 문장은 스크롤을 멈추게 하는 훅, 6컷은 여운이나 반전으로 끝맺음\n"
+    "- 각 narration은 공백 포함 55~70자(6컷은 질문까지 넣느라 60~80자). "
+    "6컷 합계 340~420자 (약 45초 분량이다. 짧으면 안 된다)\n"
     "- image_prompt는 실존 인물의 얼굴이 아닌 장면·공간·분위기 위주 영어 묘사 1~2문장. "
     "실존 인물·정치인·유명인의 얼굴이나 이름을 넣지 말고 익명의 인물만 묘사해라. "
     "화풍·조명·필름그레인·'no text' 같은 문구는 넣지 마라(자동으로 붙는다)\n"
@@ -199,6 +213,22 @@ SCRIPT_PROMPT = (
     "출력은 아래 JSON 하나만:\n"
     "{{\"title\": \"...\", \"cuts\": [{{\"narration\": \"...\", \"image_prompt\": \"...\"}}, "
     "... 총 6개]}}"
+)
+
+
+# 첫 3초 훅 — 날짜·연도·장소를 차례로 나열하는 뉴스 리포트체 도입을 걸러낸다
+_DATE_OPENING_RE = re.compile(
+    r"^\s*((19|20)\d{2}\s*년|\d{1,2}\s*월\s*\d{1,2}\s*일|지난해|그해\s*\d{1,2}\s*월)"
+)
+
+# 엔딩 — 추상적·번역투 마무리 (양자택일 질문으로 바꿔야 하는 표현)
+WEAK_ENDINGS = (
+    "어떤 이야기를 알게 될까요",
+    "진실은 무엇일까요",
+    "진실은 무엇이었을까요",
+    "여러분의 생각은 어떠신가요",
+    "과연 무엇이었을까요",
+    "어떤 진실이 숨어",
 )
 
 
@@ -258,9 +288,19 @@ def _script_problems(title, cuts):
     low, high = TOTAL_CHARS_RANGE
     if cuts and not (low - 25 <= total <= high + 25):
         problems.append(f"나레이션 합계 {total}자({low}~{high}자 목표)")
-    short = [i + 1 for i, c in enumerate(cuts) if not (45 <= len(c["narration"]) <= 80)]
+    short = []
+    for i, c in enumerate(cuts):
+        upper = 88 if i == CUT_COUNT - 1 else 80   # 6컷은 질문까지 넣어 조금 길다
+        if not (45 <= len(c["narration"]) <= upper):
+            short.append(i + 1)
     if short:
         problems.append(f"{short}번 컷 길이 이탈")
+    # 첫 3초 훅 — 날짜·장소 나열로 시작하면 스크롤이 넘어간다
+    if cuts and _DATE_OPENING_RE.match(cuts[0]["narration"]):
+        problems.append("컷 1이 날짜·장소 나열로 시작(충격 장면 훅 필요)")
+    # 엔딩 — 추상적·번역투 마무리 대신 양자택일 질문
+    if cuts and any(end in cuts[-1]["narration"] for end in WEAK_ENDINGS):
+        problems.append("컷 6이 추상적·번역투 마무리(양자택일 질문 필요)")
     return problems
 
 
@@ -283,9 +323,11 @@ def generate_docu_script(topic, summary=None):
             messages.append(
                 {
                     "role": "user",
-                    "content": "직전 출력이 형식에 맞지 않았다: "
+                    "content": "직전 출력이 기준에 맞지 않았다: "
                     + ", ".join(last_problems)
-                    + ". cuts는 반드시 6개, 각 narration 55~70자, 합계 340~420자로 다시 써라. "
+                    + ". cuts는 반드시 6개, 각 narration 55~70자(6컷 60~80자), 합계 340~420자로 다시 써라. "
+                    "컷 1은 날짜·장소 나열이 아니라 사건의 가장 충격적인 장면으로 시작하고, "
+                    "컷 6은 두 가지 가설을 짚은 뒤 '여러분은 어느 쪽이라고 보시나요?' 같은 질문으로 끝내라. "
                     "짧게 줄이지 말고 사건의 경위·분위기를 살려 자연스럽게 늘려라. JSON만 출력.",
                 }
             )
@@ -531,25 +573,102 @@ def build_subtitle_overlay(parts, font_path, size, stroke, spacing):
     return layer
 
 
+def _spaced_text(draw, xy, text, font, fill, spacing=4):
+    """자간을 살짝 넣어 짧은 라벨을 그린다 (CASE-1203 같은 라벨용)."""
+    x, y = xy
+    for ch in text:
+        draw.text((x, y), ch, font=font, fill=fill)
+        x += font.getlength(ch) + spacing
+    return x
+
+
+def _wrap_title(title, font_path, max_width, max_lines=2, size_max=78, size_min=44):
+    """배너 제목을 최대 2줄로 나눈다. 넘치면 글자 크기를 줄이고, 그래도 안 되면 말줄임."""
+    for size in range(size_max, size_min - 1, -2):
+        font = ImageFont.truetype(font_path, size)
+        parts = _wrap_balanced(title, font, max_lines, max_width)
+        if parts:
+            return size, font, parts
+
+    size = size_min
+    font = ImageFont.truetype(font_path, size)
+    words = title.split()
+    if len(words) > 1:
+        mid = max(1, len(words) // 2)
+        parts = [" ".join(words[:mid]), " ".join(words[mid:])]
+        parts[-1] = parts[-1][: max(2, len(parts[-1]) - 1)].rstrip() + "…"
+    else:
+        half = max(1, len(title) // 2)
+        parts = [title[:half], title[half:]]
+    return size, font, parts
+
+
 def build_header_overlay(case_no, title, font_path):
-    """상단 케이스 라벨 (영상 전체에 유지)."""
+    """상단 후킹 배너 — 작은 CASE 라벨 + 2줄 굵은 제목 (영상 전체에 유지).
+
+    피드에서 첫 화면에 시선을 잡도록 작은 CASE-MMDD 라벨 + 흰색 굵은 2줄 제목을
+    반투명 다크 배지 위에 올린다. 유튜브 쇼츠 상단 UI(검색·더보기)와 겹치지 않게
+    138px 아래에서 시작하고, 배너가 화면 위쪽 1/4(480px) 안에서 끝나게 그린다.
+    """
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    size = 34
-    font = ImageFont.truetype(font_path, size)
-    label = f"{case_no} | {title}".strip()
-    max_width = W - 180
-    while draw.textlength(label, font=font) > max_width and len(label) > 10:
-        label = label[:-1]
-    if label != f"{case_no} | {title}".strip():
-        label = label.rstrip() + "…"
 
-    text_w = draw.textlength(label, font=font)
-    pad_x, pad_y = 30, 16
-    top = 132
-    box = [(W - text_w) / 2 - pad_x, top, (W + text_w) / 2 + pad_x, top + size + pad_y * 2]
-    draw.rounded_rectangle(box, radius=14, fill=(15, 23, 42, 205), outline=(226, 232, 240, 55), width=1)
-    draw.text(((W - text_w) / 2, top + pad_y + 2), label, font=font, fill=(226, 232, 240, 255))
+    label = str(case_no or "").strip().upper() or "CASE"
+    if not label.startswith("CASE"):
+        label = f"CASE-{label}"
+
+    margin_x = 64
+    max_title_width = W - margin_x * 2 - 80      # 배지 안쪽 여백까지 빼고
+    title = (title or "").strip()
+    if not title:
+        title = " "
+    size, font, lines = _wrap_title(title, font_path, max_title_width)
+
+    label_font = ImageFont.truetype(font_path, 30)
+    label_spacing = 4
+    label_width = sum(label_font.getlength(ch) + label_spacing for ch in label) - label_spacing
+    label_h = 30 + 18
+
+    line_gap = 10
+    line_h = size + 8
+    text_w = max([font.getlength(line) for line in lines] + [label_width])
+    pad_x, pad_top, pad_bottom = 44, 28, 34
+    top = 138
+    box_w = min(W - margin_x * 2, text_w + pad_x * 2)
+    box_h = pad_top + label_h + 16 + line_h * len(lines) - line_gap + pad_bottom
+    left = (W - box_w) / 2
+    box = [left, top, left + box_w, top + box_h]
+
+    # 반투명 다크 배지 + 얇은 테두리 (밝은 장면 위에서도 글자가 살아난다)
+    draw.rounded_rectangle(box, radius=26, fill=(8, 10, 16, 172))
+    draw.rounded_rectangle(box, radius=26, outline=(255, 255, 255, 46), width=2)
+
+    # 작은 CASE 라벨 — 앰버 필 + 자간
+    label_box_w = label_width + 28
+    label_left = (W - label_box_w) / 2
+    label_top = top + pad_top
+    draw.rounded_rectangle(
+        [label_left, label_top, label_left + label_box_w, label_top + label_h],
+        radius=9, fill=(251, 191, 36, 240),
+    )
+    _spaced_text(
+        draw, (label_left + 14, label_top + 4), label, label_font,
+        (17, 24, 39, 255), label_spacing,
+    )
+
+    # 크고 굵은 제목 — 흰색 + 검은 외곽선 + 그림자
+    stroke = max(2, int(round(size * 0.055)))
+    y = label_top + label_h + 16
+    for line in lines:
+        w = font.getlength(line)
+        x = (W - w) / 2
+        draw.text((x, y + 3), line, font=font, fill=(0, 0, 0, 140))
+        draw.text(
+            (x, y), line, font=font, fill=(255, 255, 255, 255),
+            stroke_width=stroke, stroke_fill=(0, 0, 0, 230),
+        )
+        y += line_h
+
     return layer
 
 
