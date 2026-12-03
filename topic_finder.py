@@ -91,7 +91,8 @@ GNEWS_QUERIES = [
 NEWS_POLICY_PATTERN = re.compile(
     r"검찰|공소청|국회|정부|예산|법안|통계|대책|정책|선거|경찰청|지침|개정|"
     r"증가|감소|적체|위원회|장관|"
-    r"netflix|series|episode|podcast|streaming|documentary|trailer|season", re.IGNORECASE)
+    r"netflix|series|episode|podcast|streaming|documentary|trailer|season|"
+    r"true story|inside the|what really happened|explained|tv show", re.IGNORECASE)
 # 그리고 실제 사건 기사인지 확인할 표현
 NEWS_STORY_PATTERN = re.compile(
     r"미제|실종|의문사|변사|미스터리|행방|발견|사건|용의자|피해자|"
@@ -326,6 +327,10 @@ def _entry_subject_link(item, text):
     links = re.findall(r'<a href="/wiki/([^"#]+)"[^>]*?>(.*?)</a>', item, re.S)
     if not links:
         return None
+    # 목록 항목은 '이름 (나이) ...' 로 시작한다. 지명으로 시작하면(쿡 카운티 등)
+    # 주인공 링크가 없어 제목이 지명이 되어 버리므로 버린다.
+    if not re.match(r"^.{3,60}?\s*\(\s*\d{1,3}", text):
+        return None
     lead = re.match(r"^[^,(]{3,70}", text)
     subject = lead.group(0).strip() if lead else ""
     best = None
@@ -447,7 +452,12 @@ _POLITICS_WORDS = re.compile(
 # 나치·독재자 등 역사적 민감 인물과 엮인 문서는 광고·시청자 리스크가 커서 뺀다
 _SENSITIVE_SUBJECT = re.compile(
     r"hitler|nazi|gestapo|holocaust|stalin|mussolini|pol pot|mao zedong|"
-    r"kim jong|saddam hussein|gaddafi|qaddafi|khomeini|ayatollah|fatwa|rushdie",
+    r"kim jong|saddam hussein|gaddafi|qaddafi|khomeini|ayatollah|fatwa|rushdie|"
+    r"war criminal|ustaše|ustase|chetnik|ss officer",
+    re.IGNORECASE)
+# 고대사·미라·유골 문서는 '실화 미스터리' 소재가 아니다
+_ANCIENT_SUBJECT = re.compile(
+    r"\b(?:BCE|BC|ancient|pharaoh|dynasty|archaeolog\w*|mummy|bog bod\w*|skeleton)\b",
     re.IGNORECASE)
 # 사건성 신호 — 이게 없으면 '왜 죽었나'만 다룬 인물 사망 문서다
 _CRIME_SIGNAL = re.compile(
@@ -455,6 +465,33 @@ _CRIME_SIGNAL = re.compile(
     r"unidentified|never found|murder|homicide|killed|assassinat|body|remains|"
     r"corpse|decedent|abduct|kidnap|found dead|shot|stabbed|beaten|strangled",
     re.IGNORECASE)
+# 어린이·청소년 피해 사건은 광고 게재에 불리해 소재로 쓰지 않는다
+_CHILD_VICTIM = re.compile(
+    r"\b(?:child|children|boy|girl|teen|teenager|toddler|infant|baby|schoolboy|"
+    r"schoolgirl|minor|\d{1,2}[- ]year[- ]old|aged \d{1,2})\b",
+    re.IGNORECASE)
+# 목록형·둘러보기 기사는 사건 하나를 다루지 않아 대본 재료가 안 된다
+_NEWS_LISTICLE = re.compile(
+    r"^\s*\d{1,3}\s|"
+    r"\b\d{1,3}\s+(?:of\s+the\s+)?(?:most|strangest|creepiest|baffling|terrifying|famous|"
+    r"notorious|chilling|scariest|haunting|unsettling|disturbing|shocking)\b|"
+    r"^(?:top|best)\s+\d+|\btrivia\b|\bquiz\b|"
+    r"unsolved mysteries.{0,40}(?:netflix|episode|season|series|vol\.)",
+    re.IGNORECASE)
+
+
+def _news_ad_safe(title, summary):
+    """뉴스 기사용 안전 필터 — 민감·어린이 피해·목록형 기사를 걸러 낸다."""
+    text = f"{title} {summary}"
+    if _NEWS_LISTICLE.search(title):
+        return False
+    if not _ad_safe(text):
+        return False
+    if _SENSITIVE_SUBJECT.search(text[:300]):
+        return False
+    if _CHILD_VICTIM.search(text[:300]) and _CRIME_SIGNAL.search(text[:300]):
+        return False
+    return True
 
 # 혁명·전쟁·정치 인물 문서 판별 — 'Pancho Villa (45) was a Mexican revolutionary
 # general ...' 처럼 인물 소개에 직업·계급이 붙으면 채널 톤(한국어 미스터리)과 결이 다르다
@@ -465,8 +502,9 @@ _FIGURE_ROLE = re.compile(
     r"politician|statesman|president|prime minister|foreign minister|defence minister|"
     r"senator|congressman|congresswoman|member of parliament|mp|governor|mayor|"
     r"diplomat|ambassador|monarch|king|queen|emperor|empress|prince|princess|"
-    r"sultan|shah|tsar|dictator|activist|nationalist|communist|socialist|fascist|"
-    r"independence|freedom fighter|party leader|spy)\b",
+    r"sultan|shah|tsar|dictator|pharaoh|police chief|police commissioner|" 
+    r"chief of police|campaign manager|activist|nationalist|communist|socialist|fascist|"
+    r"independence|freedom fighter|party leader|spy|staffer|campaign aide|aide to)\b",
     re.IGNORECASE)
 
 
@@ -493,6 +531,8 @@ def _figure_penalty(title, text):
     """
     head = f"{title or ''} {text or ''}".strip()[:240]
     if _SENSITIVE_SUBJECT.search(head):
+        return 0.0
+    if _ANCIENT_SUBJECT.search(head):
         return 0.0
     if _FIGURE_ROLE.search(head):
         return 0.0
@@ -663,12 +703,16 @@ def fetch_google_news(session, log=print):
             # "헤드라인 - 언론사" 형태에서 언론사 이름을 떼어낸다
             headline = re.sub(r"\s+-\s+[^-]+$", "", title).strip() or title
             summary = item["description"] or ""
-            if len(summary) < 60:
-                continue                      # 본문 요약이 없으면 대본 재료가 안 된다
+            if len(summary) < 140:
+                continue                      # 헤드라인만 반복한 요약으로는 대본 재료가 안 된다
             if NEWS_POLICY_PATTERN.search(headline):
                 continue                      # 정책·통계·행정 기사는 소재가 아니다
             if not NEWS_STORY_PATTERN.search(headline + " " + summary):
                 continue
+            if not _news_ad_safe(headline, summary):
+                continue                      # 민감·어린이 피해·목록형 기사 제외
+            if _figure_penalty(headline, summary) <= 0:
+                continue                      # 정치·군사 인물 기사 제외
             pool.append({
                 "source": "news",
                 "source_title": headline,
@@ -735,6 +779,8 @@ def fetch_reddit(session, log=print):
             continue
         log(f"  레딧 r/{sub}: {len(data)}건")
         for item in data[:8]:
+            if not _news_ad_safe(item["title"], item.get("text") or ""):
+                continue
             pool.append({
                 "source": "reddit",
                 "source_title": item["title"],
@@ -748,7 +794,9 @@ def fetch_reddit(session, log=print):
 
 
 # ---------------------------------------------------------------- 선택
-SOURCE_WEIGHT = {"wikipedia": 1.0, "reddit": 0.85, "news": 0.55,
+# 위키 요약은 사건 경위가 들어 있어 대본 재료로 가장 좋고, 뉴스 RSS 요약은
+# 헤드라인 수준이라 낮게 둔다 (뉴스는 위키 후보가 빈약할 때만 쓰이도록)
+SOURCE_WEIGHT = {"wikipedia": 1.0, "reddit": 0.85, "news": 0.35,
                  "backup": 0.6, "backup_recycled": 0.4}
 
 
