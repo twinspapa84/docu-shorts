@@ -1,2 +1,12 @@
-streamlit
-pytz
+# docu-shorts 실행 환경
+openai>=1.40.0
+edge-tts>=6.1.9
+moviepy>=2.0.0
+pillow>=10.0.0
+numpy>=1.24.0
+requests>=2.31.0
+pytz>=2024.1
+streamlit>=1.32.0
+google-auth-oauthlib>=1.2.0
+google-auth-httplib2>=0.2.0
+google-api-python-client>=2.120.0

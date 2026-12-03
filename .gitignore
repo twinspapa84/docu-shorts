@@ -1,0 +1,10 @@
+# 실행 산출물 / 비밀 정보
+__pycache__/
+*.pyc
+.env
+token.json
+client_secret.json
+*.mp4
+imgs/
+.venv/
+venv/

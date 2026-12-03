@@ -1,1 +1,717 @@
-"""docu-shorts integrated pipeline (main.py)- MoviePy v2.x compatible (no moviepy.editor)- Step 1: OpenAI - 50s script + 6 image prompts- Step 2: edge-tts Korean TTS- Step 3: DALL-E 6 images- Step 4: Ken Burns + header/subtitle 50s render (MoviePy v2)- Step 5: youtube_uploader.upload_auto_scheduled (next 11:30/19:30 KST)Usage:  python main.py --topic "Alcatraz escape mystery"  python main.py --topic "..." --slot morning  python main.py --topic "..." --slot eveningEnv: OPENAI_API_KEY (required), client_secret.json (for YouTube)"""import argparseimport asyncioimport jsonimport osimport sysimport edge_ttsimport requestsfrom openai import OpenAIfrom moviepy import AudioFileClip, CompositeVideoClip, ImageClip, TextClip, concatenate_videoclipssys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))try:    from youtube_uploader import get_next_publish_time, upload_auto_scheduledexcept Exception as e:    get_next_publish_time = None    upload_auto_scheduled = None    print(f"[warn] youtube_uploader import failed: {e}")client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY", "YOUR_OPENAI_API_KEY"))TTS_VOICE = "ko-KR-InJoonNeural"FONT_PATH = "NanumGothicBold.ttf"TARGET_DURATION = 50.0def generate_docu_script(topic):    prompt = (        "You are a Netflix crime/mystery documentary writer. "        f"Topic '{topic}': write a 50-second Shorts script and 6 AI image prompts. "        "Return ONLY JSON: {\"script\": Korean 180-220 chars, \"image_prompts\": [6 English prompts]}"    )    resp = client.chat.completions.create(        model="gpt-4o-mini",        messages=[{"role": "user", "content": prompt}],        response_format={"type": "json_object"},    )    data = json.loads(resp.choices[0].message.content)    script = data.get("script") or data.get("narration") or ""    prompts = data.get("image_prompts") or data.get("prompts") or []    return {"script": script, "image_prompts": prompts}async def make_tts(text, output_audio="voice.mp3"):    comm = edge_tts.Communicate(text, TTS_VOICE, rate="+0%", pitch="-2Hz")    await comm.save(output_audio)    return output_audiodef make_tts_sync(text, output_audio="voice.mp3"):    return asyncio.run(make_tts(text, output_audio))def generate_images(prompts, out_dir="imgs"):    os.makedirs(out_dir, exist_ok=True)    paths = []    for i, p in enumerate(prompts[:6]):        resp = client.images.generate(model="dall-e-3", prompt=p, size="1024x1792", n=1)        url = resp.data[0].url        path = os.path.join(out_dir, f"img_{i+1:02d}.jpg")        r = requests.get(url, timeout=120)        r.raise_for_status()        with open(path, "wb") as f:            f.write(r.content)        paths.append(path)        print(f"  image {i+1}/6 saved: {path}")    return pathsdef render_short(case_no, title, script, img_paths, output_path="case_001.mp4"):    """MoviePy v2: set_duration->with_duration, resize->resized, crop->cropped, set_position->with_position, set_audio->with_audio."""    audio = AudioFileClip("voice.mp3")    total_duration = min(audio.duration, TARGET_DURATION + 15)    duration_per_img = total_duration / max(len(img_paths), 1)    clips = []    for path in img_paths:        clip = (            ImageClip(path)            .with_duration(duration_per_img)            .resized(height=1920)            .cropped(x_center=540, y_center=960, width=1080, height=1920)            .resized(lambda t, d=duration_per_img: 1.0 + 0.03 * min(t / d, 1.0))        )        clips.append(clip)    base_video = concatenate_videoclips(clips, method="compose").with_audio(audio)    header_text = f"{case_no} | {title}"    header_clip = (        TextClip(header_text, font=FONT_PATH, font_size=36, color="#E2E8F0", bg_color="rgba(15, 23, 42, 0.8)")        .with_position(("center", 140))        .with_duration(total_duration)    )    sub_clip = (        TextClip(script, font=FONT_PATH, font_size=42, color="#FFFFFF", stroke_color="#000000", stroke_width=2.5, size=(920, 340), method="caption")        .with_position(("center", 1460))        .with_duration(total_duration)    )    final = CompositeVideoClip([base_video, header_clip, sub_clip])    final.write_videofile(output_path, fps=30, codec="libx264", audio_codec="aac", logger=None)    return output_pathdef schedule_upload(video_path, title, description, tags, slot=None):    if upload_auto_scheduled is None:        raise RuntimeError("youtube_uploader unavailable")    if slot in ("morning", "evening"):        import pytz        from datetime import datetime, timedelta        kst = pytz.timezone("Asia/Seoul")        now = datetime.now(kst)        h, m = (11, 30) if slot == "morning" else (19, 30)        target = now.replace(hour=h, minute=m, second=0, microsecond=0)        if now >= target:            target += timedelta(days=1)        print(f"target publish: {target.strftime('%Y-%m-%d %H:%M KST')} (fixed slot)")    return upload_auto_scheduled(video_path, title, description, tags)def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.mp4", dry_run=False):    print(f"step 1: script for '{topic}'")    data = generate_docu_script(topic)    script, prompts = data["script"], data["image_prompts"]    print(f"  script {len(script)} chars, {len(prompts)} prompts")    print("step 2: TTS")    make_tts_sync(script, "voice.mp3")    print("step 3: 6 images")    img_paths = generate_images(prompts)    if len(img_paths) < 1:        raise RuntimeError("no images generated")    print("step 4: render ~50s")    render_short(case_no, topic, script, img_paths, output_path)    print(f"  rendered: {output_path}")    if dry_run:        print("--dry-run: skip YouTube upload")        return {"video": output_path}    print("step 5: YouTube scheduled upload")    desc = f"{topic}\n\n{script}"    tags = ["documentary", "mystery", "true-crime", "shorts", topic]    resp = schedule_upload(output_path, topic, desc, tags, slot=slot)    vid = resp.get("id") if isinstance(resp, dict) else None    print(f"scheduled: https://youtu.be/{vid}")    return {"video": output_path, "youtube_id": vid}def main():    ap = argparse.ArgumentParser(description="1min docu shorts pipeline")    ap.add_argument("--topic", default="Alcatraz prison escape mystery")    ap.add_argument("--case-no", default="CASE-001")    ap.add_argument("--slot", choices=["auto", "morning", "evening"], default="auto")    ap.add_argument("--output", default="case_001.mp4")    ap.add_argument("--dry-run", action="store_true")    args = ap.parse_args()    run_pipeline(args.topic, args.case_no, args.slot, args.output, args.dry_run)if __name__ == "__main__":    main()
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""docu-shorts 통합 파이프라인 (main.py)
+
+MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
+
+  1단계  gpt-4o-mini → 제목 + 6컷(나레이션 45~55자 / 영어 이미지 프롬프트) JSON
+  2단계  컷별 edge-tts 나레이션 (ko-KR-InJoonNeural, rate +12%, pitch -2Hz)
+  3단계  DALL-E 3 이미지 6장 (공통 시네마틱 다큐 화풍 자동 결합)
+  4단계  컷별 오디오 길이에 맞춘 줌/패닝 + 컷별 자막 + 하단 그라데이션 + 드론 BGM 렌더
+  5단계  youtube_uploader 로 다음 11:30 / 19:30 KST 예약 업로드 (무인)
+
+사용 예
+  python main.py --topic "알카트라즈 탈출 미스터리"
+  python main.py --topic "..." --slot morning               # 오전 11:30 예약
+  python main.py --topic "..." --dry-run                    # 영상만 생성
+  python main.py --cuts-json cuts.json --dry-run            # OpenAI 없이 렌더만(테스트)
+
+환경변수
+  OPENAI_API_KEY             대본·이미지 생성 (없으면 --cuts-json 으로 렌더만)
+  YOUTUBE_TOKEN_JSON         무인 업로드용 OAuth 토큰 JSON (또는 token.json)
+  YOUTUBE_CLIENT_SECRET_JSON 최초 1회 인증용 client secret JSON (또는 client_secret.json)
+"""
+
+import argparse
+import asyncio
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+import wave
+
+import edge_tts
+import numpy as np
+import requests
+from PIL import Image, ImageDraw, ImageFont
+from moviepy import (
+    AudioClip,
+    AudioFileClip,
+    CompositeAudioClip,
+    VideoClip,
+    concatenate_audioclips,
+    concatenate_videoclips,
+)
+
+try:
+    from openai import OpenAI
+except ImportError:  # 렌더만 할 때는 openai 없이도 동작
+    OpenAI = None
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE_DIR)
+
+try:
+    from youtube_uploader import get_next_publish_time, upload_auto_scheduled
+except Exception as exc:  # 구글 패키지 미설치 등
+    get_next_publish_time = None
+    upload_auto_scheduled = None
+    print(f"[warn] youtube_uploader import 실패: {exc}")
+
+# ---------------------------------------------------------------- 상수
+W, H, FPS = 1080, 1920, 30
+CUT_COUNT = 6
+
+TTS_VOICE = "ko-KR-InJoonNeural"
+TTS_RATE = "+12%"
+TTS_PITCH = "-2Hz"
+
+TOTAL_CHARS_RANGE = (280, 330)     # 대본 전체 나레이션 목표 분량
+CUT_CHARS_RANGE = (45, 55)         # 컷당 나레이션 목표 분량
+TAIL_SECONDS = 0.6                 # 마지막 컷 여운
+
+# 모든 이미지에 붙는 공통 화풍 (DALL-E 3)
+STYLE_SUFFIX = (
+    "dark moody Netflix true-crime documentary still, dramatic chiaroscuro lighting, "
+    "35mm film grain, realistic, no text, no watermark"
+)
+
+# 자막 안전 영역 (유튜브 쇼츠 하단 UI 위)
+SUBTITLE_TOP = 1310
+SUBTITLE_BOTTOM = 1478
+SUBTITLE_MAX_WIDTH = 1000
+SUBTITLE_FONT_MAX = 46
+SUBTITLE_FONT_MIN = 32
+
+BGM_GAIN_SYNTH_DB = -24.0          # 자동 합성 드론 볼륨
+BGM_GAIN_EXTERNAL = 0.25           # assets/bgm.mp3 를 쓸 때 게인
+BGM_PATH = os.path.join(BASE_DIR, "assets", "bgm.mp3")
+
+# 6컷 무빙 패턴: (줌 시작, 줌 끝), (팬 x, 팬 y)
+ZOOM_PATTERN = [
+    ((1.00, 1.08), (0, 0)),     # 줌인
+    ((1.08, 1.00), (0, 0)),     # 줌아웃
+    ((1.00, 1.07), (26, 0)),    # 줌인 + 우측 미세 패닝
+    ((1.08, 1.00), (0, 0)),     # 줌아웃
+    ((1.00, 1.08), (0, 0)),     # 줌인
+    ((1.07, 1.00), (-26, 0)),   # 줌아웃 + 좌측 미세 패닝
+]
+
+_FONT_CACHE = None
+
+
+# ---------------------------------------------------------------- 폰트 탐색
+def find_korean_font():
+    """한글 굵은 폰트를 자동 탐색한다. 없으면 안내와 함께 예외."""
+    global _FONT_CACHE
+    if _FONT_CACHE:
+        return _FONT_CACHE
+
+    candidates = [
+        os.path.join(BASE_DIR, "assets", "fonts", "NanumGothicBold.ttf"),
+        os.path.join(BASE_DIR, "NanumGothicBold.ttf"),
+        "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf",
+        "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Bold.otf",
+        "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.otf",
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "/Library/Fonts/NanumGothicBold.ttf",
+        "C:\\Windows\\Fonts\\malgunbd.ttf",
+        "C:\\Windows\\Fonts\\malgun.ttf",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            _FONT_CACHE = path
+            return path
+
+    # 마지막으로 폰트 디렉터리를 훑는다 (Bold 우선)
+    import glob
+
+    patterns = [
+        "/usr/share/fonts/**/*Nanum*Bold*",
+        "/usr/share/fonts/**/*CJK*Bold*",
+        "/usr/share/fonts/**/*Nanum*",
+        "/usr/share/fonts/**/*CJK*kr*",
+        "/usr/share/fonts/**/*CJK*",
+    ]
+    for pattern in patterns:
+        for path in sorted(glob.glob(pattern, recursive=True)):
+            if path.lower().endswith((".ttf", ".otf", ".ttc")):
+                _FONT_CACHE = path
+                return path
+
+    raise FileNotFoundError(
+        "한글 폰트를 찾지 못했습니다. assets/fonts/NanumGothicBold.ttf 를 두거나 "
+        "`apt-get install -y fonts-nanum` (Noto: fonts-noto-cjk)으로 설치하세요."
+    )
+
+
+# ---------------------------------------------------------------- 대본
+SCRIPT_PROMPT = (
+    "한국어 유튜브 쇼츠(9:16 세로, 약 45초)용 실화 다큐 대본을 6컷으로 나눠 써라.\n"
+    "주제: {topic}\n\n"
+    "규칙:\n"
+    "- title: 한국어 제목(24자 이내). 클릭을 부르는 한 문장. 따옴표·이모지·해시태그 금지\n"
+    "- cuts: 정확히 6개. 각 컷은 {{\"narration\": 한국어 나레이션, \"image_prompt\": 영어 이미지 묘사}}\n"
+    "- 각 narration은 45~55자(공백 포함). 6컷 합계 280~330자\n"
+    "- 1컷 첫 문장은 스크롤을 멈추게 하는 훅, 6컷은 여운이나 반전으로 끝맺음\n"
+    "- narration은 그대로 자막으로도 나가므로 담백한 구어체. 이모지·괄호·따옴표·번호·불릿 금지. 한 컷은 1~2문장\n"
+    "- image_prompt는 실존 인물의 얼굴이 아닌 장면·공간·분위기 위주 영어 묘사 1~2문장. "
+    "화풍·조명·필름그레인·'no text' 같은 문구는 넣지 마라(자동으로 붙는다)\n"
+    "- 실제 사건이면 확인된 사실만. 확정되지 않은 내용은 추측이라고 단정하지 마라\n\n"
+    "출력은 아래 JSON 하나만:\n"
+    "{{\"title\": \"...\", \"cuts\": [{{\"narration\": \"...\", \"image_prompt\": \"...\"}}, "
+    "... 총 6개]}}"
+)
+
+
+def _get_client():
+    if OpenAI is None:
+        raise RuntimeError("openai 패키지가 없습니다: pip install -r requirements.txt")
+    key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError(
+            "OPENAI_API_KEY 가 없습니다. 대본·이미지 생성에는 키가 필요하고, "
+            "렌더만 확인하려면 --cuts-json 으로 컷 JSON을 넘기세요."
+        )
+    return OpenAI(api_key=key)
+
+
+def _normalize_script(data):
+    title = str(data.get("title") or "").strip()
+    cuts = []
+    for item in (data.get("cuts") or [])[:CUT_COUNT]:
+        if not isinstance(item, dict):
+            continue
+        narration = str(item.get("narration") or "").strip()
+        prompt = str(item.get("image_prompt") or item.get("image") or "").strip()
+        if narration and prompt:
+            cuts.append({"narration": narration, "image_prompt": prompt})
+    return title, cuts
+
+
+def _script_problems(title, cuts):
+    problems = []
+    if not title:
+        problems.append("제목 없음")
+    if len(cuts) != CUT_COUNT:
+        problems.append(f"컷 {len(cuts)}개(6개 필요)")
+    total = sum(len(c["narration"]) for c in cuts)
+    low, high = TOTAL_CHARS_RANGE
+    if cuts and not (low - 40 <= total <= high + 40):
+        problems.append(f"나레이션 합계 {total}자({low}~{high}자 목표)")
+    short = [i + 1 for i, c in enumerate(cuts) if not (30 <= len(c["narration"]) <= 75)]
+    if short:
+        problems.append(f"{short}번 컷 길이 이탈")
+    return problems
+
+
+def generate_docu_script(topic):
+    """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 형식이 어긋나면 1회 재시도."""
+    client = _get_client()
+    prompt = SCRIPT_PROMPT.format(topic=topic)
+    last_problems = []
+    for attempt in range(2):
+        messages = [{"role": "user", "content": prompt}]
+        if attempt:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "직전 출력이 형식에 맞지 않았다: "
+                    + ", ".join(last_problems)
+                    + ". cuts는 반드시 6개, 각 narration 45~55자, 합계 280~330자로 다시 써라. JSON만 출력.",
+                }
+            )
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=messages,
+            response_format={"type": "json_object"},
+            temperature=0.85,
+        )
+        try:
+            data = json.loads(resp.choices[0].message.content)
+        except json.JSONDecodeError as exc:
+            last_problems = [f"JSON 파싱 실패({exc})"]
+            continue
+        title, cuts = _normalize_script(data)
+        problems = _script_problems(title, cuts)
+        if not problems:
+            total = sum(len(c["narration"]) for c in cuts)
+            print(f"  대본: '{title}' / 6컷 / 나레이션 {total}자")
+            return {"title": title, "cuts": cuts}
+        last_problems = problems
+        print(f"  [재시도 {attempt + 1}] 대본 형식 문제: {', '.join(problems)}")
+
+    raise RuntimeError("대본 생성 실패: " + ", ".join(last_problems))
+
+
+# ---------------------------------------------------------------- TTS
+async def _tts_async(text, out_path):
+    communicate = edge_tts.Communicate(text, TTS_VOICE, rate=TTS_RATE, pitch=TTS_PITCH)
+    await communicate.save(out_path)
+
+
+def make_tts(text, out_path, retries=2):
+    """컷 하나의 나레이션을 edge-tts로 저장한다."""
+    last_error = None
+    for _ in range(retries):
+        try:
+            asyncio.run(_tts_async(text, out_path))
+            if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
+                return out_path
+            last_error = "빈 오디오 파일"
+        except Exception as exc:  # 네트워크 오류 등
+            last_error = exc
+    raise RuntimeError(f"edge-tts 실패({out_path}): {last_error}")
+
+
+def make_cut_voices(cuts, out_dir):
+    paths = []
+    for i, cut in enumerate(cuts):
+        path = os.path.join(out_dir, f"voice_{i + 1:02d}.mp3")
+        make_tts(cut["narration"], path)
+        paths.append(path)
+        print(f"  음성 {i + 1}/{len(cuts)}: {cut['narration'][:18]}...")
+    return paths
+
+
+# ---------------------------------------------------------------- 이미지
+def build_image_prompt(prompt):
+    prompt = prompt.strip().rstrip(",")
+    if STYLE_SUFFIX.lower() in prompt.lower():
+        return prompt
+    return f"{prompt}, {STYLE_SUFFIX}"
+
+
+def generate_images(prompts, out_dir="imgs", size="1024x1792"):
+    """DALL-E 3로 6컷 이미지를 만들고 로컬 경로를 돌려준다 (화풍 자동 결합)."""
+    client = _get_client()
+    os.makedirs(out_dir, exist_ok=True)
+    paths = []
+    for i, prompt in enumerate(prompts[:CUT_COUNT]):
+        path = os.path.join(out_dir, f"img_{i + 1:02d}.jpg")
+        last_error = None
+        for attempt in range(3):
+            try:
+                resp = client.images.generate(
+                    model="dall-e-3",
+                    prompt=build_image_prompt(prompt),
+                    size=size,
+                    n=1,
+                    quality="standard",
+                )
+                url = resp.data[0].url
+                r = requests.get(url, timeout=180)
+                r.raise_for_status()
+                with open(path, "wb") as f:
+                    f.write(r.content)
+                print(f"  이미지 {i + 1}/{len(prompts)} 저장: {path}")
+                last_error = None
+                break
+            except Exception as exc:
+                last_error = exc
+                print(f"  [재시도 {attempt + 1}] 이미지 {i + 1} 실패: {exc}")
+        if last_error is not None:
+            raise RuntimeError(f"이미지 {i + 1} 생성 실패: {last_error}")
+        paths.append(path)
+    return paths
+
+
+# ---------------------------------------------------------------- 자막/오버레이
+def _wrap_balanced(text, font, max_lines, max_width):
+    """공백 기준으로 max_lines줄에 최대한 고르게 나눈다. 불가능하면 None."""
+    words = text.split()
+    if not words:
+        return None
+    if max_lines == 1:
+        return [text] if font.getlength(text) <= max_width else None
+
+    best = None
+    n = len(words)
+    if max_lines == 2:
+        for i in range(1, n):
+            parts = [" ".join(words[:i]), " ".join(words[i:])]
+            widths = [font.getlength(p) for p in parts]
+            if max(widths) <= max_width:
+                score = abs(widths[0] - widths[1])
+                if best is None or score < best[0]:
+                    best = (score, parts)
+    else:  # 3줄
+        for i in range(1, n - 1):
+            for j in range(i + 1, n):
+                parts = [" ".join(words[:i]), " ".join(words[i:j]), " ".join(words[j:])]
+                widths = [font.getlength(p) for p in parts]
+                if max(widths) <= max_width:
+                    score = max(widths) - min(widths)
+                    if best is None or score < best[0]:
+                        best = (score, parts)
+    return best[1] if best else None
+
+
+def fit_subtitle(text, font_path):
+    """안전 영역(1080x168)에 들어가도록 글자 크기와 줄 나눔을 정한다.
+
+    기본 46px을 우선하고, 긴 나레이션은 2줄→3줄 순으로 줄을 늘리며
+    영역을 넘을 때만 크기를 낮춘다.
+    """
+    max_height = SUBTITLE_BOTTOM - SUBTITLE_TOP
+    probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    for size in range(SUBTITLE_FONT_MAX, SUBTITLE_FONT_MIN - 1, -2):
+        font = ImageFont.truetype(font_path, size)
+        stroke = max(2, int(round(size * 0.065)))  # 굵은 외곽선
+        spacing = 6
+        for line_count in (2, 3, 1):
+            parts = _wrap_balanced(text, font, line_count, SUBTITLE_MAX_WIDTH)
+            if not parts:
+                continue
+            bbox = probe.multiline_textbbox(
+                (0, 0), "\n".join(parts), font=font, spacing=spacing,
+                stroke_width=stroke, align="center",
+            )
+            if (bbox[2] - bbox[0]) <= SUBTITLE_MAX_WIDTH and (bbox[3] - bbox[1]) <= max_height:
+                return size, parts, stroke, spacing
+    font = ImageFont.truetype(font_path, SUBTITLE_FONT_MIN)
+    return SUBTITLE_FONT_MIN, [text], 2, 6
+
+
+def build_subtitle_overlay(parts, font_path, size, stroke, spacing):
+    """컷 자막 한 장(RGBA, 1080x1920)을 만든다."""
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    font = ImageFont.truetype(font_path, size)
+    text = "\n".join(parts)
+    bbox = draw.multiline_textbbox(
+        (0, 0), text, font=font, spacing=spacing, stroke_width=stroke, align="center"
+    )
+    text_w, text_h = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    x = (W - text_w) / 2 - bbox[0]
+    y = SUBTITLE_TOP + ((SUBTITLE_BOTTOM - SUBTITLE_TOP) - text_h) / 2 - bbox[1]
+    draw.multiline_text(
+        (x, y), text, font=font, fill=(255, 255, 255, 255),
+        spacing=spacing, align="center",
+        stroke_width=stroke, stroke_fill=(0, 0, 0, 240),
+    )
+    return layer
+
+
+def build_header_overlay(case_no, title, font_path):
+    """상단 케이스 라벨 (영상 전체에 유지)."""
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    size = 34
+    font = ImageFont.truetype(font_path, size)
+    label = f"{case_no} | {title}".strip()
+    max_width = W - 180
+    while draw.textlength(label, font=font) > max_width and len(label) > 10:
+        label = label[:-1]
+    if label != f"{case_no} | {title}".strip():
+        label = label.rstrip() + "…"
+
+    text_w = draw.textlength(label, font=font)
+    pad_x, pad_y = 30, 16
+    top = 132
+    box = [(W - text_w) / 2 - pad_x, top, (W + text_w) / 2 + pad_x, top + size + pad_y * 2]
+    draw.rounded_rectangle(box, radius=14, fill=(15, 23, 42, 205), outline=(226, 232, 240, 55), width=1)
+    draw.text(((W - text_w) / 2, top + pad_y + 2), label, font=font, fill=(226, 232, 240, 255))
+    return layer
+
+
+def build_gradient_overlay(start_ratio=0.62, max_alpha=235):
+    """하단 38%를 아래로 갈수록 짙게 덮는 그라데이션 (자막 가독성).
+
+    자막 안전 영역(1310~1478)이 밝은 장면 위에 올라가도 회색 이상으로 눌리도록
+    초반에 빠르게 차오르는 곡선을 쓴다.
+    """
+    top = int(H * start_ratio)
+    ramp = np.linspace(0.0, 1.0, H - top, dtype=np.float32) ** 0.55
+    arr = np.zeros((H, W, 4), dtype=np.uint8)
+    arr[top:, :, 3] = (ramp * max_alpha)[:, None].astype(np.uint8)
+    return Image.fromarray(arr, mode="RGBA")
+
+
+# ---------------------------------------------------------------- 렌더
+def build_cut_clip(img_path, duration, subtitle_layer, header_layer, gradient_layer,
+                   zoom=(1.0, 1.08), pan=(0, 0)):
+    """이미지 1장 + 줌/패닝 + 오버레이로 한 컷 VideoClip을 만든다.
+
+    프레임마다 PIL로 크롭·리사이즈해 MoviePy 리사이즈보다 훨씬 빠르다.
+    """
+    source = Image.open(img_path).convert("RGB")
+    max_zoom = max(zoom)
+    need_w = int(math.ceil(W * max_zoom))
+    need_h = int(math.ceil(H * max_zoom))
+    scale = max(need_w / source.width, need_h / source.height)
+    src_w = max(need_w, int(math.ceil(source.width * scale)))
+    src_h = max(need_h, int(math.ceil(source.height * scale)))
+    source = source.resize((src_w, src_h), Image.LANCZOS)
+
+    pan_x, pan_y = pan
+
+    def make_frame(t):
+        p = 0.0 if duration <= 0 else min(max(t / duration, 0.0), 1.0)
+        z = zoom[0] + (zoom[1] - zoom[0]) * p
+        crop_w = W / z
+        crop_h = H / z
+        center_x = src_w / 2 + pan_x * p
+        center_y = src_h / 2 + pan_y * p
+        left = int(round(min(max(center_x - crop_w / 2, 0), src_w - crop_w)))
+        top = int(round(min(max(center_y - crop_h / 2, 0), src_h - crop_h)))
+        right = min(src_w, left + int(round(crop_w)))
+        bottom = min(src_h, top + int(round(crop_h)))
+
+        frame = source.crop((left, top, right, bottom)).resize((W, H), Image.BILINEAR)
+        frame = frame.convert("RGBA")
+        frame.alpha_composite(gradient_layer)
+        frame.alpha_composite(subtitle_layer)
+        frame.alpha_composite(header_layer)
+        return np.asarray(frame.convert("RGB"))
+
+    return VideoClip(make_frame, duration=duration)
+
+
+def synthesize_bgm(duration, out_path, sample_rate=44100):
+    """외부 BGM이 없을 때 쓰는 낮은 서스펜스 드론 (numpy + wave)."""
+    n = max(int(sample_rate * duration), sample_rate // 2)
+    t = np.arange(n, dtype=np.float32) / sample_rate
+    drone = (
+        0.55 * np.sin(2 * np.pi * 55.00 * t)
+        + 0.28 * np.sin(2 * np.pi * 82.41 * t + 0.6)
+        + 0.14 * np.sin(2 * np.pi * 110.00 * t + 1.9)
+        + 0.08 * np.sin(2 * np.pi * 41.20 * t + 0.2)
+    )
+    swell = 0.72 + 0.28 * np.sin(2 * np.pi * 0.055 * t - np.pi / 2)   # 느린 숨쉬기
+    pulse = 0.85 + 0.15 * np.sin(2 * np.pi * 0.17 * t)                 # 미세 맥동
+    signal = drone * swell * pulse
+
+    fade_in = min(int(sample_rate * 1.5), n // 3)
+    fade_out = min(int(sample_rate * 2.0), n // 3)
+    envelope = np.ones(n, dtype=np.float32)
+    if fade_in > 1:
+        envelope[:fade_in] = np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
+    if fade_out > 1:
+        envelope[n - fade_out:] = np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+    signal *= envelope
+
+    peak = float(np.max(np.abs(signal))) or 1.0
+    pcm = np.clip((signal / peak) * 0.85 * 32767.0, -32768, 32767).astype(np.int16)
+    with wave.open(out_path, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(pcm.tobytes())
+    return out_path
+
+
+def render_short(case_no, title, cuts, img_paths, output_path="case_001.mp4",
+                 voice_paths=None, bgm_path=None, workdir=None):
+    """6컷 컷별 TTS·자막·줌/패닝·그라데이션·BGM을 합쳐 MP4를 렌더한다.
+
+    cuts: [{"narration":..., "image_prompt":...} x6]
+    img_paths: 컷 순서와 같은 이미지 경로
+    voice_paths: 미리 만든 컷 음성 (없으면 여기서 edge-tts 생성)
+    """
+    if len(cuts) != len(img_paths):
+        raise ValueError(f"컷 수({len(cuts)})와 이미지 수({len(img_paths)})가 다릅니다")
+
+    own_workdir = workdir is None
+    workdir = workdir or tempfile.mkdtemp(prefix="docu_render_")
+    os.makedirs(workdir, exist_ok=True)
+
+    try:
+        font_path = find_korean_font()
+        gradient_layer = build_gradient_overlay()
+        header_layer = build_header_overlay(case_no, title, font_path)
+
+        if voice_paths is None:
+            voice_paths = make_cut_voices(cuts, workdir)
+
+        voices = [AudioFileClip(p) for p in voice_paths]
+        durations = [max(a.duration, 0.8) for a in voices]
+        durations[-1] += TAIL_SECONDS
+        total_duration = sum(durations)
+
+        clips = []
+        for i, (cut, img_path) in enumerate(zip(cuts, img_paths)):
+            size, parts, stroke, spacing = fit_subtitle(cut["narration"], font_path)
+            subtitle_layer = build_subtitle_overlay(parts, font_path, size, stroke, spacing)
+            (zoom, pan) = ZOOM_PATTERN[i % len(ZOOM_PATTERN)]
+            clips.append(
+                build_cut_clip(img_path, durations[i], subtitle_layer, header_layer,
+                               gradient_layer, zoom, pan)
+            )
+            print(f"  컷 {i + 1}: {durations[i]:.2f}s, 자막 {size}px/{len(parts)}줄, zoom {zoom}")
+
+        video = concatenate_videoclips(clips, method="chain")
+
+        # 나레이션: 컷별 음성을 그 컷 영상 길이에 정확히 맞추고, 모자라는 만큼 무음으로 메운다
+        narration_parts = []
+        for audio, dur in zip(voices, durations):
+            narration_parts.append(audio.with_duration(min(dur, audio.duration)))
+            pad = dur - audio.duration
+            if pad > 0.01:
+                narration_parts.append(
+                    AudioClip(lambda t: np.zeros((1,), dtype=np.float32), duration=pad, fps=44100)
+                )
+        narration = concatenate_audioclips(narration_parts)
+
+        bgm_file = bgm_path or BGM_PATH
+        if os.path.exists(bgm_file):
+            print(f"  BGM: {bgm_file}")
+            bgm = AudioFileClip(bgm_file).with_volume_scaled(BGM_GAIN_EXTERNAL)
+            if bgm.duration < total_duration:
+                from moviepy.audio.fx import AudioLoop
+
+                bgm = bgm.with_effects([AudioLoop(duration=total_duration)])
+            bgm = bgm.subclipped(0, min(bgm.duration, total_duration))
+        else:
+            print("  BGM: 자동 합성 드론 (-24 dB)")
+            synth_path = os.path.join(workdir, "bgm_drone.wav")
+            synthesize_bgm(total_duration, synth_path)
+            bgm = AudioFileClip(synth_path).with_volume_scaled(10 ** (BGM_GAIN_SYNTH_DB / 20.0))
+
+        mixed = CompositeAudioClip([narration.with_duration(total_duration),
+                                    bgm.with_duration(total_duration)]).with_duration(total_duration)
+        peak = float(mixed.max_volume() or 0.0)
+        if peak > 0:
+            # 클리핑 방지 + 과하게 작은 마스터 보정 (최대 +12dB)
+            mixed = mixed.with_volume_scaled(min(0.84 / peak, 4.0))
+        final = video.with_audio(mixed).with_duration(total_duration)
+
+        print(f"  렌더: {total_duration:.1f}s -> {output_path}")
+        final.write_videofile(
+            output_path, fps=FPS, codec="libx264", audio_codec="aac",
+            preset="medium", threads=4, logger=None,
+            ffmpeg_params=["-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p",
+                           "-movflags", "+faststart"],
+        )
+        return output_path
+    finally:
+        for clip in locals().get("clips", []):
+            try:
+                clip.close()
+            except Exception:
+                pass
+        for audio in locals().get("voices", []):
+            try:
+                audio.close()
+            except Exception:
+                pass
+        try:
+            bgm.close()
+        except Exception:
+            pass
+        if own_workdir:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- 업로드
+def schedule_upload(video_path, title, description, tags, slot=None):
+    if upload_auto_scheduled is None:
+        raise RuntimeError("youtube_uploader 를 불러오지 못했습니다: pip install -r requirements.txt")
+
+    publish_iso = None
+    target_str = None
+    if slot in ("morning", "evening"):
+        import pytz
+        from datetime import datetime, timedelta
+
+        kst = pytz.timezone("Asia/Seoul")
+        now = datetime.now(kst)
+        hour, minute = (11, 30) if slot == "morning" else (19, 30)
+        target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if now >= target:
+            target += timedelta(days=1)
+        publish_iso = target.astimezone(pytz.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        target_str = target.strftime("%Y-%m-%d %H:%M KST")
+        print(f"  예약: {target_str} (고정 슬롯)")
+
+    return upload_auto_scheduled(
+        video_path, title, description, tags,
+        publish_at_iso=publish_iso, publish_at_str=target_str,
+    )
+
+
+# ---------------------------------------------------------------- 파이프라인
+def load_cuts_json(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    title, cuts = _normalize_script(data)
+    if not cuts:
+        raise RuntimeError(f"{path} 에서 cuts 를 읽지 못했습니다")
+    return {"title": title, "cuts": cuts}
+
+
+def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.mp4",
+                 dry_run=False, cuts_json=None, workdir=None, keep_temp=False):
+    """대본 → 이미지·TTS → 렌더 → (dry_run 이 아니면) 예약 업로드."""
+    own_workdir = workdir is None
+    workdir = workdir or tempfile.mkdtemp(prefix="docu_pipeline_")
+    os.makedirs(workdir, exist_ok=True)
+    try:
+        if cuts_json:
+            print(f"step 1: 컷 JSON 사용 '{cuts_json}'")
+            data = load_cuts_json(cuts_json)
+        else:
+            print(f"step 1: 대본 생성 '{topic}'")
+            data = generate_docu_script(topic)
+        title = data.get("title") or topic
+        cuts = data["cuts"]
+        print(f"  제목: {title} / {len(cuts)}컷")
+
+        print("step 2: 컷별 TTS")
+        voice_paths = make_cut_voices(cuts, workdir)
+
+        print("step 3: DALL-E 이미지")
+        img_paths = generate_images([c["image_prompt"] for c in cuts],
+                                    out_dir=os.path.join(workdir, "imgs"))
+
+        print("step 4: 렌더")
+        render_short(case_no, title, cuts, img_paths, output_path,
+                     voice_paths=voice_paths, workdir=workdir)
+
+        result = {"video": output_path, "title": title, "cuts": cuts, "youtube_id": None}
+        if dry_run:
+            print("--dry-run: 유튜브 업로드 생략")
+            return result
+
+        print("step 5: 유튜브 예약 업로드")
+        narration_text = "\n".join(c["narration"] for c in cuts)
+        description = f"{narration_text}\n\n#{topic} #실화 #미스터리"
+        tags = ["documentary", "mystery", "true-crime", "shorts", topic]
+        resp = schedule_upload(output_path, title, description, tags, slot=slot)
+        video_id = resp.get("id") if isinstance(resp, dict) else None
+        result["youtube_id"] = video_id
+        print(f"  예약 완료: https://youtu.be/{video_id}")
+        return result
+    finally:
+        if own_workdir and not keep_temp:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="6컷 시네마틱 다큐 숏츠 파이프라인")
+    parser.add_argument("--topic", default="알카트라즈 감옥 탈출 미스터리")
+    parser.add_argument("--case-no", default="CASE-001")
+    parser.add_argument("--slot", choices=["auto", "morning", "evening"], default="auto")
+    parser.add_argument("--output", default="case_001.mp4")
+    parser.add_argument("--dry-run", action="store_true", help="영상만 생성, 업로드 생략")
+    parser.add_argument("--cuts-json", default=None, help="OpenAI 없이 렌더할 때 쓸 컷 JSON")
+    parser.add_argument("--workdir", default=None, help="중간 파일 디렉터리(기본: 임시 폴더)")
+    parser.add_argument("--keep-temp", action="store_true", help="중간 파일 남기기")
+    args = parser.parse_args()
+
+    run_pipeline(
+        args.topic, case_no=args.case_no, slot=args.slot, output_path=args.output,
+        dry_run=args.dry_run, cuts_json=args.cuts_json, workdir=args.workdir,
+        keep_temp=args.keep_temp,
+    )
+
+
+if __name__ == "__main__":
+    main()
