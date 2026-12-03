@@ -8,9 +8,17 @@
 모으는 곳
   1) 위키백과 분류        미제 살인·미제 사망·설명 안 되는 실종·미해결 사건·미스터리
                           → 문서별 최근 조회수(Wikimedia Pageviews API)로 인기 순위를 매긴다
-  2) Google News RSS      미제사건·실종·미스터리 실화 기사 (한국어/영어)
+  2) Google News RSS      미제사건·실종·미스터리 실화 기사 (한국어/영어, 503이면 짧게 재시도)
   3) Reddit               r/UnresolvedMysteries, r/mystery, r/creepy, r/todayilearned
                           (클라우드 IP에서 403이 잦아 실패하면 조용히 건너뛴다)
+
+소재 필터
+  - 목록 항목 제목은 설명 맨 앞의 주인공 링크에서만 뽑는다 (지명·기차역 같은 링크로
+    제목과 내용이 엇갈리는 것을 막는다)
+  - 실종·변사·미제 같은 사건 신호가 없는 문서는 뺀다
+  - 혁명가·정치인·군인 인물 문서, 나치·독재자와 엮인 민감 문서는 제외
+  - 작가·배우·선수처럼 직업이 앞세워진 유명인 사망 문서는 감점
+  - 한국어 문서가 있는 사건, 실종·미제 키워드가 강한 사건에 높은 가중치
 
 네트워크가 막히거나 후보가 모자라면 검증된 백업 풀(BACKUP_TOPICS)에서 고른다.
 어느 경우든 `history.json` 과 제목·URL·단어 겹침으로 중복을 걸러 낸다.
@@ -41,6 +49,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HISTORY_PATH = os.path.join(BASE_DIR, "history.json")
 
 USER_AGENT = "docu-shorts-topic-finder/1.0 (+https://github.com/twinspapa84/docu-shorts)"
+# 구글뉴스 RSS 는 봇 UA 에 503 을 잘 돌려줘서 브라우저 UA 를 따로 쓴다
+GNEWS_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+GNEWS_RETRIES = 2          # 503/타임아웃 대비 짧은 백오프 재시도 횟수
+GNEWS_BACKOFF = 1.5        # 재시도 간격 기준 초 (1.5s → 3.0s)
 TIMEOUT = 20
 MAX_SUMMARY = 900          # 대본 프롬프트에 넣을 요약 길이
 MAX_PAGEVIEW_LOOKUPS = 16  # 조회수 조회 요청 수 제한
@@ -301,6 +316,34 @@ def _wiki_meta(title):
     return bool(WIKI_META_PATTERN.search(title))
 
 
+def _entry_subject_link(item, text):
+    """목록 항목에서 '사건의 주인공' 링크를 골라 (문서 경로, 제목) 으로 돌려준다.
+
+    목록 항목은 보통 '이름 (나이) ...' 로 시작한다. 이름이 링크로 안 걸려 있고
+    설명 중간의 지명(예: London, Ontario)만 링크돼 있으면 주인공이 아니므로
+    None 을 돌려 그 항목을 버린다 (제목과 내용이 다른 소재가 되지 않게).
+    """
+    links = re.findall(r'<a href="/wiki/([^"#]+)"[^>]*?>(.*?)</a>', item, re.S)
+    if not links:
+        return None
+    lead = re.match(r"^[^,(]{3,70}", text)
+    subject = lead.group(0).strip() if lead else ""
+    best = None
+    for href, anchor in links:
+        name = _clean(anchor)
+        if not name or len(name) < 4:
+            continue
+        pos = text.find(name)
+        if pos < 0:
+            continue
+        if pos <= 5 and len(name) >= max(4, 0.5 * len(subject)):
+            return href, name
+        if subject.startswith(name) and len(name) >= max(4, 0.6 * len(subject)):
+            if not best or len(name) > len(best[1]):
+                best = (href, name)
+    return best
+
+
 def _wiki_list_entries(session, page, log=print):
     """'List of unsolved ...' 문서의 <li> 항목을 (제목, 문서 URL, 설명) 으로 뽑는다.
 
@@ -320,13 +363,16 @@ def _wiki_list_entries(session, page, log=print):
         if len(text) < 180:
             continue
         # 사건의 주인공(피해자·실종자)이 문장 맨 앞에 링크돼 있다
-        link = re.search(r'<a href="/wiki/([^"#]+)"[^>]*title="([^"]+)"', item)
-        if not link or link.start() > 40:
+        link = _entry_subject_link(item, text)
+        if not link:
             continue
-        title = _clean(link.group(2))
+        href, title = link
         if _wiki_meta(title):
             continue
         if _mystery_flavor(text) < 0.25:
+            continue
+        if not _CRIME_SIGNAL.search(text[:300]):
+            # 실종·살해·변사 같은 사건 신호가 없으면 '인물 사망 사건'이라 소재로 안 쓴다
             continue
         if not _ad_safe(text):
             continue
@@ -334,7 +380,7 @@ def _wiki_list_entries(session, page, log=print):
             "title": title,
             # "X (missing person)" 처럼 붙은 동명이인 구분 괄호는 화면·제목에서 뗀다
             "display": re.sub(r"\s*\([^)]*\)$", "", title).strip() or title,
-            "url": "https://en.wikipedia.org/wiki/" + link.group(1),
+            "url": "https://en.wikipedia.org/wiki/" + href,
             "text": text,
         })
     return entries
@@ -381,7 +427,16 @@ def _wiki_pageviews(session, title):
 # 미스터리 다큐에 어울리는 표현 / 어울리지 않는 표현
 _MYSTERY_WORDS = re.compile(
     r"disappear|vanished|no trace|never found|unsolved|unexplained|unidentified|"
-    r"mystery|mysterious|unknown|missing|bizarre|strange|no one knows|never identified",
+    r"mystery|mysterious|unknown|missing|bizarre|strange|no one knows|never identified|"
+    r"cold case|never solved|never caught|went missing|missing since|",
+    re.IGNORECASE)
+# 사건성 표현 (미스터리 키워드보다 약하게 가산)
+_CASE_WORDS = re.compile(
+    r"murder|killed|homicide|body|remains|corpse|decedent|suspect|abduct|kidnap|"
+    r"found dead|assault|attack|stabbed|shot|beaten|strangled",
+    re.IGNORECASE)
+_NEVER_SOLVED = re.compile(
+    r"unsolved|unexplained|cold case|never (?:been )?(?:solved|found|caught|captured|identified)",
     re.IGNORECASE)
 _POLITICS_WORDS = re.compile(
     r"politician|minister|president|member of parliament|senator|governor|"
@@ -389,6 +444,63 @@ _POLITICS_WORDS = re.compile(
     r"activist|singer|musician|rapper|actor|actress|comedian|athlete|footballer|"
     r"novelist|writer|author|poet|model|socialite|businessman|billionaire|royal",
     re.IGNORECASE)
+# 나치·독재자 등 역사적 민감 인물과 엮인 문서는 광고·시청자 리스크가 커서 뺀다
+_SENSITIVE_SUBJECT = re.compile(
+    r"hitler|nazi|gestapo|holocaust|stalin|mussolini|pol pot|mao zedong|"
+    r"kim jong|saddam hussein|gaddafi|qaddafi|khomeini|ayatollah|fatwa|rushdie",
+    re.IGNORECASE)
+# 사건성 신호 — 이게 없으면 '왜 죽었나'만 다룬 인물 사망 문서다
+_CRIME_SIGNAL = re.compile(
+    r"disappear|vanished|went missing|missing person|missing since|no trace|"
+    r"unidentified|never found|murder|homicide|killed|assassinat|body|remains|"
+    r"corpse|decedent|abduct|kidnap|found dead|shot|stabbed|beaten|strangled",
+    re.IGNORECASE)
+
+# 혁명·전쟁·정치 인물 문서 판별 — 'Pancho Villa (45) was a Mexican revolutionary
+# general ...' 처럼 인물 소개에 직업·계급이 붙으면 채널 톤(한국어 미스터리)과 결이 다르다
+_FIGURE_ROLE = re.compile(
+    r"\b(?:revolutionar(?:y|ies)|revolution|general|colonel|lieutenant|commander|"
+    r"admiral|brigadier|marshal|warlord|military|army|navy|air force|soldier|"
+    r"guerrilla|rebel|insurgent|paramilitar|militia|"
+    r"politician|statesman|president|prime minister|foreign minister|defence minister|"
+    r"senator|congressman|congresswoman|member of parliament|mp|governor|mayor|"
+    r"diplomat|ambassador|monarch|king|queen|emperor|empress|prince|princess|"
+    r"sultan|shah|tsar|dictator|activist|nationalist|communist|socialist|fascist|"
+    r"independence|freedom fighter|party leader|spy)\b",
+    re.IGNORECASE)
+
+
+# 직업·작위가 붙은 '유명인 사망' 문서 — 사건 자체보다 인물이 앞서 채널 톤과 멀어진다
+_NOTABLE_PERSON = re.compile(
+    r"\b(?:author|writer|novelist|poet|playwright|journalist|columnist|"
+    r"actor|actress|singer|musician|rapper|composer|conductor|painter|artist|"
+    r"sculptor|photographer|filmmaker|director|producer|"
+    r"athlete|footballer|cricketer|boxer|cyclist|racing driver|player|coach|"
+    r"champion|chess|sportsperson|wrestler|swimmer|jockey|goalkeeper|midfielder|striker|"
+    r"mathematician|philosopher|scientist|professor|physicist|chemist|biologist|"
+    r"translator|scholar|historian|explorer|archaeologist|"
+    r"economist|lawyer|judge|businessman|businesswoman|billionaire|ceo|"
+    r"socialite|model|royal|heiress|celebrity|aristocrat|noble)\b",
+    re.IGNORECASE)
+
+
+def _figure_penalty(title, text):
+    """인물 문서 감점 계수.
+
+    정치·군사·혁명 인물이 소개 문장에 나오면 0.0(제외),
+    작가·배우·선수처럼 직업이 앞세워진 유명인 사망 문서는 0.45(감점),
+    본문 뒤쪽에만 역할어가 스치면 0.45, 아니면 1.0.
+    """
+    head = f"{title or ''} {text or ''}".strip()[:240]
+    if _SENSITIVE_SUBJECT.search(head):
+        return 0.0
+    if _FIGURE_ROLE.search(head):
+        return 0.0
+    if _NOTABLE_PERSON.search(head):
+        return 0.45
+    if _FIGURE_ROLE.search((text or "")[240:700]):
+        return 0.45
+    return 1.0
 
 
 # 수익화(광고 게재)에 불리한 소재는 건너뛴다 — 성폭력·훼손 묘사, 어린이 피해자
@@ -407,11 +519,19 @@ def _ad_safe(text):
 
 
 def _mystery_flavor(text):
-    """0.0~1.0 — 사건 설명이 '미스터리 다큐'에 얼마나 어울리는지."""
-    hits = len(_MYSTERY_WORDS.findall(text[:600]))
-    if _POLITICS_WORDS.search(text[:300]):
-        hits -= 3
-    return max(0.0, min(1.0, hits / 4.0))
+    """0.0~1.0 — 사건 설명이 '미스터리 다큐'에 얼마나 어울리는지.
+
+    인물 소개 문장(앞부분)에서 실종·변사·미제 표현을 무겁게, 살인·시신 같은
+    사건성 단어를 가볍게 본다. 유명인 사망처럼 '왜 죽었나'만 다른 문서는 낮게 나온다.
+    """
+    head = (text or "")[:260]
+    strong = len(_MYSTERY_WORDS.findall(head))                       # 실종·신원미상·흔적없음
+    unsolved = len(_NEVER_SOLVED.findall(head))                      # 미제·미해결
+    case = len(_CASE_WORDS.findall(head))                            # 살인·시신·피해
+    flavor = (1.0 * strong + 0.6 * unsolved + 0.2 * case) / 3.0
+    if _POLITICS_WORDS.search(head):
+        flavor -= 0.25
+    return max(0.0, min(1.0, flavor))
 
 
 def fetch_wikipedia_cases(session, rng, log=print):
@@ -438,14 +558,21 @@ def fetch_wikipedia_cases(session, rng, log=print):
     if not entries:
         return []
 
-    sample = rng.sample(entries, min(24, len(entries)))
+    sample = rng.sample(entries, min(48, len(entries)))
     ko_map = _wiki_ko_titles(session, [e["title"] for e in sample])
     if ko_map:
         log(f"  한국어 문서가 있는 사건: {len(ko_map)}건")
 
     pool = []
+    skipped = 0
     for entry in sample:
         ko_title = ko_map.get(entry["title"])
+        figure = _figure_penalty(entry["title"], entry["text"])
+        if figure <= 0:
+            # 혁명가·정치인·군인 암살 같은 인물 문서는 채널 톤과 달라 제외
+            log(f"  [제외] 정치·군사 인물 문서: {entry.get('display') or entry['title']}")
+            skipped += 1
+            continue
         pool.append({
             "source": "wikipedia",
             "source_title": entry["title"],
@@ -454,18 +581,25 @@ def fetch_wikipedia_cases(session, rng, log=print):
             "summary": entry["text"],
             "flavor": _mystery_flavor(entry["text"]),
             "has_ko": bool(ko_title),
+            "figure": figure,
             "score": 0.0,
         })
+    if skipped:
+        log(f"  인물 문서로 제외한 후보: {skipped}건")
+    if not pool:
+        return []
 
-    pool.sort(key=lambda c: c["flavor"], reverse=True)
+    # 한국어 문서가 있는 사건과 미스터리 결이 강한 사건을 먼저 추린 뒤 조회수를 본다
+    pool.sort(key=lambda c: (c["has_ko"], c["flavor"]), reverse=True)
     ranked = pool[:MAX_PAGEVIEW_LOOKUPS]
     for candidate in ranked:
         views = _wiki_pageviews(session, candidate["source_title"])
         candidate["views"] = views
         base = max(math.log10(1 + (views or 0)), 1.0)     # 1 ~ 5 안팎
-        # 조회수(관심도) × 미스터리 적합도. 정치·유명인 암살처럼 결이 다른 사건은 뒤로 밀린다
-        candidate["score"] = (0.25 + candidate["flavor"]) * base \
-            * (1.35 if candidate["has_ko"] else 1.0)
+        # 조회수(관심도) × 미스터리 적합도 × 한국어 문서 가중치.
+        # 한국어 문서가 있으면 한국 시청자가 바로 알아듣는 소재라 크게 올린다.
+        candidate["score"] = (0.15 + 1.7 * candidate["flavor"]) * base \
+            * (2.0 if candidate["has_ko"] else 0.6) * candidate["figure"]
         time.sleep(0.05)
     return ranked
 
@@ -475,31 +609,51 @@ def _is_ko(lang):
     return str(lang).lower().startswith("ko")
 
 
-def _gnews_items(session, query, lang):
+def _gnews_items(session, query, lang, log=print):
+    """구글뉴스 RSS 한 쿼리. 503·타임아웃이면 짧게 쉬었다가 1~2회 더 시도한다."""
     hl = "ko" if _is_ko(lang) else "en-US"
     gl = "KR" if _is_ko(lang) else "US"
     ceid = "KR:ko" if _is_ko(lang) else "US:en"
     url = ("https://news.google.com/rss/search?"
            f"q={requests.utils.quote(query)}&hl={hl}&gl={gl}&ceid={ceid}")
-    resp = session.get(url, timeout=TIMEOUT)
-    resp.raise_for_status()
-    root = ET.fromstring(resp.content)
-    items = []
-    for node in root.iter("item"):
-        title = _clean(node.findtext("title"))
-        link = (node.findtext("link") or "").strip()
-        description = _clean(node.findtext("description"), 400)
-        if not title or not link:
-            continue
-        items.append({"title": title, "link": link, "description": description})
-    return items
+    headers = {
+        "User-Agent": GNEWS_USER_AGENT,
+        "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+    }
+
+    last_error = None
+    for attempt in range(GNEWS_RETRIES + 1):
+        try:
+            resp = session.get(url, headers=headers, timeout=TIMEOUT)
+            if resp.status_code in (429, 500, 502, 503, 504):
+                raise requests.HTTPError(f"{resp.status_code} {resp.reason}", response=resp)
+            resp.raise_for_status()
+            root = ET.fromstring(resp.content)
+            items = []
+            for node in root.iter("item"):
+                title = _clean(node.findtext("title"))
+                link = (node.findtext("link") or "").strip()
+                description = _clean(node.findtext("description"), 400)
+                if not title or not link:
+                    continue
+                items.append({"title": title, "link": link, "description": description})
+            return items
+        except (requests.RequestException, ET.ParseError) as exc:
+            last_error = exc
+            if attempt < GNEWS_RETRIES:
+                delay = GNEWS_BACKOFF * (attempt + 1)
+                log(f"  [재시도 {attempt + 1}/{GNEWS_RETRIES}] 구글뉴스 '{query}' "
+                    f"{exc} — {delay:.1f}s 후 다시 시도")
+                time.sleep(delay)
+    raise last_error
 
 
 def fetch_google_news(session, log=print):
     pool = []
     for lang, query in GNEWS_QUERIES:
         try:
-            items = _gnews_items(session, query, lang)
+            items = _gnews_items(session, query, lang, log=log)
         except (requests.RequestException, ET.ParseError) as exc:
             log(f"  [warn] 구글뉴스 '{query}' 조회 실패: {exc}")
             continue

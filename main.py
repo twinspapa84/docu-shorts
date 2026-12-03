@@ -6,7 +6,7 @@ MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
 
   1단계  gpt-4o-mini → 제목 + 6컷(나레이션 45~55자 / 영어 이미지 프롬프트) JSON
   2단계  컷별 edge-tts 나레이션 (ko-KR-InJoonNeural, rate +12%, pitch -2Hz)
-  3단계  DALL-E 3 이미지 6장 (공통 시네마틱 다큐 화풍 자동 결합)
+  3단계  GPT Image 이미지 6장 (공통 시네마틱 다큐 화풍 자동 결합)
   4단계  컷별 오디오 길이에 맞춘 줌/패닝 + 컷별 자막 + 하단 그라데이션 + 드론 BGM 렌더
   5단계  youtube_uploader 로 다음 11:30 / 19:30 KST 예약 업로드 (무인)
 
@@ -26,6 +26,7 @@ MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
 
 import argparse
 import asyncio
+import base64
 import json
 import math
 import os
@@ -75,11 +76,17 @@ TOTAL_CHARS_RANGE = (280, 330)     # 대본 전체 나레이션 목표 분량
 CUT_CHARS_RANGE = (45, 55)         # 컷당 나레이션 목표 분량
 TAIL_SECONDS = 0.6                 # 마지막 컷 여운
 
-# 모든 이미지에 붙는 공통 화풍 (DALL-E 3)
+# 모든 이미지에 붙는 공통 화풍
 STYLE_SUFFIX = (
     "dark moody Netflix true-crime documentary still, dramatic chiaroscuro lighting, "
     "35mm film grain, realistic, no text, no watermark"
 )
+
+# 이미지 생성 모델 (DALL-E 3는 2026-05-12 API에서 완전 종료됨 → GPT Image 계열 사용)
+#   gpt-image-2.6-flare : 빠른 일상 생성용 / gpt-image-2.6-sunburst : 편집 정밀도 우선
+IMAGE_MODEL = os.environ.get("DOCU_IMAGE_MODEL", "gpt-image-2.6-flare")
+IMAGE_SIZE = os.environ.get("DOCU_IMAGE_SIZE", "1024x1536")     # 세로 2:3 (9:16은 렌더에서 크롭)
+IMAGE_QUALITY = os.environ.get("DOCU_IMAGE_QUALITY", "low")     # low / medium / high (기본 low = 가성비)
 
 # 자막 안전 영역 (유튜브 쇼츠 하단 UI 위)
 SUBTITLE_TOP = 1310
@@ -310,8 +317,15 @@ def build_image_prompt(prompt):
     return f"{prompt}, {STYLE_SUFFIX}"
 
 
-def generate_images(prompts, out_dir="imgs", size="1024x1792"):
-    """DALL-E 3로 6컷 이미지를 만들고 로컬 경로를 돌려준다 (화풍 자동 결합)."""
+def generate_images(prompts, out_dir="imgs", size=None, quality=None, model=None):
+    """6컷 이미지를 GPT Image 모델로 만들고 로컬 경로를 돌려준다 (화풍 자동 결합).
+
+    GPT Image 계열은 URL이 아니라 base64(b64_json)로만 돌려주므로 디코드해서 저장한다.
+    모델·크기·품질은 환경변수(DOCU_IMAGE_MODEL / DOCU_IMAGE_SIZE / DOCU_IMAGE_QUALITY)로 조정.
+    """
+    size = size or IMAGE_SIZE
+    quality = quality or IMAGE_QUALITY
+    model = model or IMAGE_MODEL
     client = _get_client()
     os.makedirs(out_dir, exist_ok=True)
     paths = []
@@ -321,18 +335,28 @@ def generate_images(prompts, out_dir="imgs", size="1024x1792"):
         for attempt in range(3):
             try:
                 resp = client.images.generate(
-                    model="dall-e-3",
+                    model=model,
                     prompt=build_image_prompt(prompt),
                     size=size,
                     n=1,
-                    quality="standard",
+                    quality=quality,
+                    output_format="jpeg",
                 )
-                url = resp.data[0].url
-                r = requests.get(url, timeout=180)
-                r.raise_for_status()
-                with open(path, "wb") as f:
-                    f.write(r.content)
-                print(f"  이미지 {i + 1}/{len(prompts)} 저장: {path}")
+                item = resp.data[0]
+                b64 = getattr(item, "b64_json", None)
+                if b64:
+                    with open(path, "wb") as f:
+                        f.write(base64.b64decode(b64))
+                else:  # 구형 응답(url) 호환
+                    url = getattr(item, "url", None)
+                    if not url:
+                        raise RuntimeError("이미지 응답에 b64_json/url이 없습니다")
+                    r = requests.get(url, timeout=180)
+                    r.raise_for_status()
+                    with open(path, "wb") as f:
+                        f.write(r.content)
+                Image.open(path).verify()  # 깨진 파일 방지
+                print(f"  이미지 {i + 1}/{len(prompts)} 저장: {path} ({model}, {size}, {quality})")
                 last_error = None
                 break
             except Exception as exc:
@@ -803,7 +827,7 @@ def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.m
         print("step 2: 컷별 TTS")
         voice_paths = make_cut_voices(cuts, workdir)
 
-        print("step 3: DALL-E 이미지")
+        print(f"step 3: GPT Image ({IMAGE_MODEL}, {IMAGE_SIZE}, {IMAGE_QUALITY})")
         img_paths = generate_images([c["image_prompt"] for c in cuts],
                                     out_dir=os.path.join(workdir, "imgs"))
 
