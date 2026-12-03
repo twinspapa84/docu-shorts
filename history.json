@@ -1,4 +1,13 @@
 {
-  "updated_at": null,
-  "used": []
+  "updated_at": "2026-12-03T14:07:41+09:00",
+  "used": [
+    {
+      "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
+      "source_title": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
+      "source_url": "https://news.google.com/rss/articles/CBMiswFBVV95cUxNaTlkeWh0bU9STnRUNEp5MlhrZTBSYXVZcjVnM2p2ejUxeGREcTJ6WjZIRzNPOVhKTWRwdFl6eXhtdEF6SVRDX1p6ZlJ3RVBsQ3FzTkV6c3JXNUZ2LWV3RHUySE5BYk1nSm9zd0hvY0RsTllhZVpNTG9pTldpWFNLdW5rMzZvcEY3N1oxTGdBRGdRWjl1Sno0bVZiY0IxUVc5T1RKc0pESFdoOUNRcFgyMV9PUdIBuAFBVV95cUxNNlhtYnJaajA0dFNLWWRTT3p0N1h4T0NuVGxReGRZYzViNnN5ODkyQzJWQjRiVlB5cGlSbnJGZU9VSkc1MUl0WG51T29tVDZIMmk0Vm80eEVPREtQRnlkTzE4WFZBazBRMWRwSExXd3NBbWE1Ri1lWTdTa1p3NUdneFJuZzhBSzNvWVhmN1VUT1lqdmRNRnBnYkpCVjBVSk5fNF9ET0dZbW1FdGRIR213cHEtWlZ6QnZG?oc=5",
+      "source": "news",
+      "used_at": "2026-12-03T14:07:41+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    }
+  ]
 }
