@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-03T14:30:12+09:00",
+  "updated_at": "2026-12-03T14:35:48+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -15,6 +15,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Melissa_Caddick",
       "source": "wikipedia",
       "used_at": "2026-12-03T14:30:12+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "다리야 두기나",
+      "source_title": "Darya Dugina",
+      "source_url": "https://en.wikipedia.org/wiki/Darya_Dugina",
+      "source": "wikipedia",
+      "used_at": "2026-12-03T14:35:48+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
