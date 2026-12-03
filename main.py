@@ -5,7 +5,7 @@
 MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
 
   1단계  gpt-4o-mini → 제목 + 6컷(나레이션 45~55자 / 영어 이미지 프롬프트) JSON
-  2단계  컷별 edge-tts 나레이션 (ko-KR-InJoonNeural, rate +12%, pitch -2Hz)
+  2단계  컷별 OpenAI TTS 나레이션 (tts-1 · onyx · speed 1.08, 실패 시 edge-tts 폴백)
   3단계  GPT Image 이미지 6장 (공통 시네마틱 다큐 화풍 자동 결합)
   4단계  컷별 오디오 길이에 맞춘 줌/패닝 + 컷별 자막 + 하단 그라데이션 + 드론 BGM 렌더
   5단계  youtube_uploader 로 다음 11:30 / 19:30 KST 예약 업로드 (무인)
@@ -19,7 +19,10 @@ MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
   python main.py --cuts-json cuts.json --dry-run            # OpenAI 없이 렌더만(테스트)
 
 환경변수
-  OPENAI_API_KEY             대본·이미지 생성 (없으면 --cuts-json 으로 렌더만)
+  OPENAI_API_KEY             대본·이미지·나레이션 생성 (없으면 --cuts-json 으로 렌더만)
+  DOCU_TTS                   openai(기본) | edge — 나레이션 음성 엔진
+  DOCU_TTS_MODEL/VOICE/SPEED tts-1 / onyx / 1.08 (중저음 다큐 톤)
+  DOCU_IMAGE_MODEL/SIZE/QUALITY  gpt-image-2.6-flare / 1024x1536 / low
   YOUTUBE_TOKEN_JSON         무인 업로드용 OAuth 토큰 JSON (또는 token.json)
   YOUTUBE_CLIENT_SECRET_JSON 최초 1회 인증용 client secret JSON (또는 client_secret.json)
 """
@@ -30,9 +33,11 @@ import base64
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
+import unicodedata
 import wave
 
 import edge_tts
@@ -68,9 +73,15 @@ except Exception as exc:  # 구글 패키지 미설치 등
 W, H, FPS = 1080, 1920, 30
 CUT_COUNT = 6
 
-TTS_VOICE = "ko-KR-InJoonNeural"
+TTS_VOICE = "ko-KR-InJoonNeural"      # edge-tts 폴백 음성
 TTS_RATE = "+12%"
 TTS_PITCH = "-2Hz"
+
+# 나레이션 음성: OpenAI TTS(중저음 다큐 톤) 우선, 실패하면 edge-tts 로 폴백
+TTS_PROVIDER = os.environ.get("DOCU_TTS", "openai")            # openai | edge
+OPENAI_TTS_MODEL = os.environ.get("DOCU_TTS_MODEL", "tts-1")   # tts-1 | gpt-4o-mini-tts
+OPENAI_TTS_VOICE = os.environ.get("DOCU_TTS_VOICE", "onyx")    # onyx | ash | echo | fable
+OPENAI_TTS_SPEED = float(os.environ.get("DOCU_TTS_SPEED", "1.08"))
 
 TOTAL_CHARS_RANGE = (280, 330)     # 대본 전체 나레이션 목표 분량
 CUT_CHARS_RANGE = (45, 55)         # 컷당 나레이션 목표 분량
@@ -164,17 +175,24 @@ def find_korean_font():
 
 # ---------------------------------------------------------------- 대본
 SCRIPT_PROMPT = (
-    "한국어 유튜브 쇼츠(9:16 세로, 약 45초)용 실화 다큐 대본을 6컷으로 나눠 써라.\n"
+    "한국어 유튜브 쇼츠(9:16 세로, 약 45초)용 실화 미스터리 다큐 대본을 6컷으로 써라.\n"
     "주제: {topic}\n\n"
-    "규칙:\n"
+    "말투(가장 중요):\n"
+    "- 유튜브 미스터리 다큐 내레이터가 시청자에게 조용히 이야기해 주듯 쓴다. 구어체\n"
+    "- '~했습니다. ~였습니다.' 보고서체 나열은 금지. 컷 1부터 6까지 하나의 이야기로 이어져야 한다\n"
+    "- 앞 컷에서 남긴 궁금증을 다음 컷이 이어받게 쓴다 "
+    "(예: '~했는데요', '~였죠', '그런데 이상한 점이 있었습니다', '도대체 그날 무슨 일이 있었던 걸까요?')\n"
+    "- 문장은 짧게 끊되 말하듯 자연스럽게. 감정은 절제하고 사실만. 추측은 추측이라고만 말한다\n"
+    "- narration은 자막으로도 나간다: 한글·숫자·기본 문장부호만 쓴다. "
+    "영문·한자·괄호 병기·따옴표·이모지·번호·불릿 금지. 외국 이름은 한글 표기만\n\n"
+    "형식:\n"
     "- title: 한국어 제목(24자 이내). 클릭을 부르는 한 문장. 따옴표·이모지·해시태그 금지\n"
     "- cuts: 정확히 6개. 각 컷은 {{\"narration\": 한국어 나레이션, \"image_prompt\": 영어 이미지 묘사}}\n"
     "- 각 narration은 45~55자(공백 포함). 6컷 합계 280~330자\n"
     "- 1컷 첫 문장은 스크롤을 멈추게 하는 훅, 6컷은 여운이나 반전으로 끝맺음\n"
-    "- narration은 그대로 자막으로도 나가므로 담백한 구어체. 이모지·괄호·따옴표·번호·불릿 금지. 한 컷은 1~2문장\n"
     "- image_prompt는 실존 인물의 얼굴이 아닌 장면·공간·분위기 위주 영어 묘사 1~2문장. "
     "화풍·조명·필름그레인·'no text' 같은 문구는 넣지 마라(자동으로 붙는다)\n"
-    "- 실제 사건이면 확인된 사실만. 확정되지 않은 내용은 추측이라고 단정하지 마라\n\n"
+    "- 실제 사건이면 확인된 사실만. 확정되지 않은 내용은 단정하지 마라\n\n"
     "출력은 아래 JSON 하나만:\n"
     "{{\"title\": \"...\", \"cuts\": [{{\"narration\": \"...\", \"image_prompt\": \"...\"}}, "
     "... 총 6개]}}"
@@ -193,13 +211,34 @@ def _get_client():
     return OpenAI(api_key=key)
 
 
+def _clean_narration(text):
+    """자막·제목에 쓸 텍스트 정리 — 영문 병기 괄호·따옴표·특수문자 제거.
+
+    폰트에 없는 글자(é 같은 악센트 문자)나 '(JonBenét)' 같은 영문 병기가
+    자막에서 깨지는 것을 막는다. 한글·숫자·기본 문장부호만 남긴다.
+    """
+    text = str(text or "")
+    text = re.sub(r"\s*\([^)]*[A-Za-z][^)]*\)", "", text)      # (JonBenét) 형태 제거
+    text = re.sub(r"[\"“”'‘’]", "", text)                       # 따옴표 제거
+    text = re.sub(r"[\[\]{}<>#*_|~`^]", " ", text)
+    text = unicodedata.normalize(
+        "NFC",
+        "".join(
+            ch for ch in unicodedata.normalize("NFKD", text)
+            if not unicodedata.combining(ch)
+        ),
+    )
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def _normalize_script(data):
-    title = str(data.get("title") or "").strip()
+    title = _clean_narration(str(data.get("title") or "").strip())
     cuts = []
     for item in (data.get("cuts") or [])[:CUT_COUNT]:
         if not isinstance(item, dict):
             continue
-        narration = str(item.get("narration") or "").strip()
+        narration = _clean_narration(str(item.get("narration") or "").strip())
         prompt = str(item.get("image_prompt") or item.get("image") or "").strip()
         if narration and prompt:
             cuts.append({"narration": narration, "image_prompt": prompt})
@@ -285,8 +324,48 @@ async def _tts_async(text, out_path):
     await communicate.save(out_path)
 
 
+def _openai_tts(text, out_path):
+    """OpenAI TTS로 나레이션 한 컷을 만든다 (중저음 다큐 톤).
+
+    tts-1 + onyx + speed 1.08 이 기본. gpt-4o-mini-tts 처럼 speed 를 거부하는
+    모델이면 속도 없이 한 번 더 시도한다.
+    """
+    client = _get_client()
+    payload = {
+        "model": OPENAI_TTS_MODEL,
+        "voice": OPENAI_TTS_VOICE,
+        "input": text,
+        "response_format": "mp3",
+    }
+    try:
+        resp = client.audio.speech.create(speed=OPENAI_TTS_SPEED, **payload)
+    except Exception as exc:
+        if "speed" not in str(exc).lower():
+            raise
+        print(f"  [warn] {OPENAI_TTS_MODEL} 는 speed 미지원 → 속도 없이 재시도")
+        resp = client.audio.speech.create(**payload)
+
+    data = getattr(resp, "content", None)
+    if data is None and hasattr(resp, "read"):
+        data = resp.read()
+    if not data:
+        raise RuntimeError("OpenAI TTS 응답이 비었습니다")
+    with open(out_path, "wb") as handle:
+        handle.write(data)
+    return out_path
+
+
 def make_tts(text, out_path, retries=2):
-    """컷 하나의 나레이션을 edge-tts로 저장한다."""
+    """컷 하나의 나레이션을 저장한다. OpenAI TTS 우선, 실패하면 edge-tts 폴백."""
+    if TTS_PROVIDER != "edge":
+        try:
+            _openai_tts(text, out_path)
+            if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
+                return out_path
+            raise RuntimeError("빈 오디오 파일")
+        except Exception as exc:
+            print(f"  [warn] OpenAI TTS 실패 → edge-tts 폴백: {exc}")
+
     last_error = None
     for _ in range(retries):
         try:
@@ -296,11 +375,14 @@ def make_tts(text, out_path, retries=2):
             last_error = "빈 오디오 파일"
         except Exception as exc:  # 네트워크 오류 등
             last_error = exc
-    raise RuntimeError(f"edge-tts 실패({out_path}): {last_error}")
+    raise RuntimeError(f"TTS 실패({out_path}): {last_error}")
 
 
 def make_cut_voices(cuts, out_dir):
     paths = []
+    voice_label = ("edge-tts " + TTS_VOICE) if TTS_PROVIDER == "edge" else (
+        f"OpenAI TTS {OPENAI_TTS_MODEL}/{OPENAI_TTS_VOICE} {OPENAI_TTS_SPEED}x")
+    print(f"  음성: {voice_label}")
     for i, cut in enumerate(cuts):
         path = os.path.join(out_dir, f"voice_{i + 1:02d}.mp3")
         make_tts(cut["narration"], path)
