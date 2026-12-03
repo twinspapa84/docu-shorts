@@ -11,6 +11,8 @@ MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
   5단계  youtube_uploader 로 다음 11:30 / 19:30 KST 예약 업로드 (무인)
 
 사용 예
+  python main.py                                          # 소재 자동 서칭 → 대본·이미지·영상·업로드
+  python main.py --auto-topic --dry-run --output output/docu_short.mp4   # Actions 무인 렌더
   python main.py --topic "알카트라즈 탈출 미스터리"
   python main.py --topic "..." --slot morning               # 오전 11:30 예약
   python main.py --topic "..." --dry-run                    # 영상만 생성
@@ -41,6 +43,7 @@ from moviepy import (
     AudioFileClip,
     CompositeAudioClip,
     VideoClip,
+    VideoFileClip,
     concatenate_audioclips,
     concatenate_videoclips,
 )
@@ -212,10 +215,17 @@ def _script_problems(title, cuts):
     return problems
 
 
-def generate_docu_script(topic):
+def generate_docu_script(topic, summary=None):
     """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 형식이 어긋나면 1회 재시도."""
     client = _get_client()
     prompt = SCRIPT_PROMPT.format(topic=topic)
+    if summary:
+        prompt += (
+            "\n\n참고 자료(영어 원문, 확인된 사실만 발췌):\n"
+            f"{summary[:700]}\n"
+            "위 자료에 있는 사실만 써라. 자료에 없는 내용은 넣지 마라. "
+            "고유명사는 한국어로 자연스럽게 옮기고, 처음 나올 때만 원어를 괄호로 붙여라."
+        )
     last_problems = []
     fallback = None  # 6컷은 갖췄지만 분량만 어긋난 경우 (무인 실행 보호용)
     for attempt in range(2):
@@ -648,6 +658,116 @@ def schedule_upload(video_path, title, description, tags, slot=None):
     )
 
 
+# ---------------------------------------------------------------- 출력물
+def probe_duration(path):
+    """MP4 실제 길이(초). 읽지 못하면 None."""
+    try:
+        clip = VideoFileClip(path)
+    except Exception:
+        return None
+    try:
+        return round(float(clip.duration), 1)
+    finally:
+        clip.close()
+
+
+def build_publish_text(cuts, topic_info=None):
+    """유튜브 설명·태그. 설명 = 나레이션 전문 + 해시태그 + 출처."""
+    narration_text = "\n".join(c["narration"] for c in cuts)
+    lines = [narration_text, "", "#실화 #미스터리 #다큐"]
+    if topic_info:
+        name = topic_info.get("source_title") or topic_info.get("topic")
+        url = topic_info.get("source_url")
+        if name and url:
+            lines += ["", f"자료: {name} ({url})"]
+    tags = ["다큐", "미스터리", "실화", "미제사건", "미스터리사건",
+            "true crime", "documentary", "shorts"]
+    topic = (topic_info or {}).get("topic")
+    if topic and len(topic) <= 30:
+        tags.append(topic)
+    return "\n".join(lines), tags
+
+
+def build_metadata(title, cuts, description, tags, topic_info, output_path,
+                   case_no, slot):
+    """output/metadata.json 에 남길 렌더 결과 요약."""
+    from datetime import datetime
+    import pytz
+
+    created = datetime.now(pytz.timezone("Asia/Seoul"))
+    return {
+        "title": title,
+        "description": description,
+        "tags": tags,
+        "source": dict(topic_info or {}),
+        "video_path": output_path,
+        "case_no": case_no,
+        "slot": slot,
+        "duration_seconds": probe_duration(output_path),
+        "created_at": created.isoformat(timespec="seconds"),
+        "cuts": [
+            {"index": i + 1, "narration": c["narration"], "image_prompt": c["image_prompt"]}
+            for i, c in enumerate(cuts)
+        ],
+        "youtube_id": None,
+    }
+
+
+def write_metadata(metadata, metadata_path):
+    folder = os.path.dirname(os.path.abspath(metadata_path))
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(metadata_path, "w", encoding="utf-8") as handle:
+        json.dump(metadata, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    return metadata_path
+
+
+def record_topic(topic_info, history_path=None, metadata_path=None):
+    """history.json 에 다룬 소재를 적어 다음 실행과 겹치지 않게 한다."""
+    if not topic_info:
+        return None
+    if not (topic_info.get("source_url") or topic_info.get("source_title")):
+        return None
+    try:
+        from topic_finder import HISTORY_PATH, _now_kst, load_history, save_history
+    except Exception as exc:
+        print(f"  [warn] history 기록 생략: {exc}")
+        return None
+
+    target = history_path or HISTORY_PATH
+    history = load_history(target)
+    entry = {
+        "topic": topic_info.get("topic"),
+        "source_title": topic_info.get("source_title"),
+        "source_url": topic_info.get("source_url"),
+        "source": topic_info.get("source"),
+        "used_at": _now_kst(),
+    }
+    if metadata_path:
+        entry["metadata"] = metadata_path
+    history.setdefault("used", []).append(entry)
+    print(f"  history.json 기록: {entry['source_title']}")
+    return save_history(history, target)
+
+
+def pick_auto_topic(history_path=None, allow_network=True):
+    """1단계 소재 자동 서칭 — topic_finder 로 오늘 쓸 소재 1건을 받아 온다."""
+    try:
+        from topic_finder import pick_topic
+    except Exception as exc:  # 파일 누락·의존성 문제
+        raise RuntimeError(f"topic_finder 를 불러오지 못했습니다: {exc}")
+
+    print("step 0: 소재 자동 서칭")
+    kwargs = {"allow_network": allow_network}
+    if history_path:
+        kwargs["history_path"] = history_path
+    info = pick_topic(**kwargs)
+    print(f"  소재: {info['topic']} ({info['source']})")
+    print(f"  출처: {info['source_url']}")
+    return info
+
+
 # ---------------------------------------------------------------- 파이프라인
 def load_cuts_json(path):
     with open(path, "r", encoding="utf-8") as handle:
@@ -659,18 +779,23 @@ def load_cuts_json(path):
 
 
 def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.mp4",
-                 dry_run=False, cuts_json=None, workdir=None, keep_temp=False):
-    """대본 → 이미지·TTS → 렌더 → (dry_run 이 아니면) 예약 업로드."""
+                 dry_run=False, cuts_json=None, workdir=None, keep_temp=False,
+                 topic_info=None, metadata_path=None, history_path=None,
+                 update_history=True):
+    """대본 → 이미지·TTS → 렌더 → 메타데이터·history → (dry_run 이 아니면) 예약 업로드."""
     own_workdir = workdir is None
     workdir = workdir or tempfile.mkdtemp(prefix="docu_pipeline_")
     os.makedirs(workdir, exist_ok=True)
+    out_dir = os.path.dirname(os.path.abspath(output_path))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     try:
         if cuts_json:
             print(f"step 1: 컷 JSON 사용 '{cuts_json}'")
             data = load_cuts_json(cuts_json)
         else:
             print(f"step 1: 대본 생성 '{topic}'")
-            data = generate_docu_script(topic)
+            data = generate_docu_script(topic, summary=(topic_info or {}).get("summary"))
         title = data.get("title") or topic
         cuts = data["cuts"]
         print(f"  제목: {title} / {len(cuts)}컷")
@@ -686,18 +811,28 @@ def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.m
         render_short(case_no, title, cuts, img_paths, output_path,
                      voice_paths=voice_paths, workdir=workdir)
 
-        result = {"video": output_path, "title": title, "cuts": cuts, "youtube_id": None}
+        description, tags = build_publish_text(cuts, topic_info)
+        meta_path = metadata_path or os.path.join(out_dir or ".", "metadata.json")
+        metadata = build_metadata(title, cuts, description, tags, topic_info,
+                                  output_path, case_no, slot)
+        write_metadata(metadata, meta_path)
+        print(f"  메타데이터: {meta_path} ({metadata['duration_seconds']}s)")
+        if update_history:
+            record_topic(topic_info, history_path=history_path, metadata_path=meta_path)
+
+        result = {"video": output_path, "title": title, "cuts": cuts,
+                  "youtube_id": None, "metadata": meta_path,
+                  "source": (topic_info or {}).get("source_url")}
         if dry_run:
             print("--dry-run: 유튜브 업로드 생략")
             return result
 
         print("step 5: 유튜브 예약 업로드")
-        narration_text = "\n".join(c["narration"] for c in cuts)
-        description = f"{narration_text}\n\n#{topic} #실화 #미스터리"
-        tags = ["documentary", "mystery", "true-crime", "shorts", topic]
         resp = schedule_upload(output_path, title, description, tags, slot=slot)
         video_id = resp.get("id") if isinstance(resp, dict) else None
         result["youtube_id"] = video_id
+        metadata["youtube_id"] = video_id
+        write_metadata(metadata, meta_path)
         print(f"  예약 완료: https://youtu.be/{video_id}")
         return result
     finally:
@@ -707,21 +842,45 @@ def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.m
 
 def main():
     parser = argparse.ArgumentParser(description="6컷 시네마틱 다큐 숏츠 파이프라인")
-    parser.add_argument("--topic", default="알카트라즈 감옥 탈출 미스터리")
+    parser.add_argument("--topic", default=None,
+                        help="소재 제목 (생략하거나 --auto-topic 이면 자동 서칭)")
+    parser.add_argument("--auto-topic", action="store_true",
+                        help="1단계 소재 자동 서칭을 돌려 주제를 고른다 (--topic 보다 우선)")
     parser.add_argument("--case-no", default="CASE-001")
     parser.add_argument("--slot", choices=["auto", "morning", "evening"], default="auto")
     parser.add_argument("--output", default="case_001.mp4")
+    parser.add_argument("--metadata", default=None,
+                        help="metadata.json 경로 (기본: 출력 파일과 같은 폴더)")
+    parser.add_argument("--history", default=None, help="history.json 경로")
+    parser.add_argument("--no-history", action="store_true", help="history.json 갱신 생략")
     parser.add_argument("--dry-run", action="store_true", help="영상만 생성, 업로드 생략")
     parser.add_argument("--cuts-json", default=None, help="OpenAI 없이 렌더할 때 쓸 컷 JSON")
     parser.add_argument("--workdir", default=None, help="중간 파일 디렉터리(기본: 임시 폴더)")
     parser.add_argument("--keep-temp", action="store_true", help="중간 파일 남기기")
     args = parser.parse_args()
 
-    run_pipeline(
-        args.topic, case_no=args.case_no, slot=args.slot, output_path=args.output,
-        dry_run=args.dry_run, cuts_json=args.cuts_json, workdir=args.workdir,
-        keep_temp=args.keep_temp,
-    )
+    topic_info = None
+    if args.cuts_json:
+        topic = args.topic or "cuts-json"
+    elif args.auto_topic or not args.topic:
+        topic_info = pick_auto_topic(history_path=args.history)
+        topic = topic_info["topic"]
+    else:
+        topic = args.topic
+        topic_info = {"topic": topic, "source_title": topic, "source_url": "",
+                      "summary": "", "source": "manual"}
+
+    try:
+        run_pipeline(
+            topic, case_no=args.case_no, slot=args.slot, output_path=args.output,
+            dry_run=args.dry_run, cuts_json=args.cuts_json, workdir=args.workdir,
+            keep_temp=args.keep_temp, topic_info=topic_info,
+            metadata_path=args.metadata, history_path=args.history,
+            update_history=not args.no_history,
+        )
+    except (RuntimeError, FileNotFoundError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

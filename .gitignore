@@ -8,3 +8,6 @@ client_secret.json
 imgs/
 .venv/
 venv/
+
+# Actions 렌더 산출물 (아티팩트로만 보관)
+output/
