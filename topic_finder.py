@@ -453,7 +453,7 @@ _POLITICS_WORDS = re.compile(
 _SENSITIVE_SUBJECT = re.compile(
     r"hitler|nazi|gestapo|holocaust|stalin|mussolini|pol pot|mao zedong|"
     r"kim jong|saddam hussein|gaddafi|qaddafi|khomeini|ayatollah|fatwa|rushdie|"
-    r"war criminal|ustaše|ustase|chetnik|ss officer",
+    r"war criminal|ustaše|ustase|chetnik|ss officer|putin|kremlin|ukrain|zelensky|dugin",
     re.IGNORECASE)
 # 고대사·미라·유골 문서는 '실화 미스터리' 소재가 아니다
 _ANCIENT_SUBJECT = re.compile(
@@ -503,7 +503,8 @@ _FIGURE_ROLE = re.compile(
     r"senator|congressman|congresswoman|member of parliament|mp|governor|mayor|"
     r"diplomat|ambassador|monarch|king|queen|emperor|empress|prince|princess|"
     r"sultan|shah|tsar|dictator|pharaoh|police chief|police commissioner|" 
-    r"chief of police|campaign manager|activist|nationalist|communist|socialist|fascist|"
+    r"chief of police|campaign manager|political theorist|political commentator|propagandist|"
+    r"activist|nationalist|communist|socialist|fascist|"
     r"independence|freedom fighter|party leader|spy|staffer|campaign aide|aide to)\b",
     re.IGNORECASE)
 
