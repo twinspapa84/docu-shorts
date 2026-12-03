@@ -87,10 +87,12 @@ TOTAL_CHARS_RANGE = (340, 420)     # 대본 전체 나레이션 목표 분량 (�
 CUT_CHARS_RANGE = (55, 70)         # 컷당 나레이션 목표 분량
 TAIL_SECONDS = 0.6                 # 마지막 컷 여운
 
-# 모든 이미지에 붙는 공통 화풍
+# 모든 이미지에 붙는 공통 화풍 + 인물 안전 지시
+#   실존 인물·정치인·유명인 얼굴이 생성되면 초상권·정책 문제가 생기므로 익명 인물만 허용한다
 STYLE_SUFFIX = (
     "dark moody Netflix true-crime documentary still, dramatic chiaroscuro lighting, "
-    "35mm film grain, realistic, no text, no watermark"
+    "35mm film grain, realistic, no text, no watermark, "
+    "no real people, no recognizable politicians or celebrities, fictional/anonymous figures only"
 )
 
 # 이미지 생성 모델 (DALL-E 3는 2026-05-12 API에서 완전 종료됨 → GPT Image 계열 사용)
@@ -191,6 +193,7 @@ SCRIPT_PROMPT = (
     "- 각 narration은 공백 포함 55~70자. 6컷 합계 340~420자 (약 45초 분량이다. 짧으면 안 된다)\n"
     "- 1컷 첫 문장은 스크롤을 멈추게 하는 훅, 6컷은 여운이나 반전으로 끝맺음\n"
     "- image_prompt는 실존 인물의 얼굴이 아닌 장면·공간·분위기 위주 영어 묘사 1~2문장. "
+    "실존 인물·정치인·유명인의 얼굴이나 이름을 넣지 말고 익명의 인물만 묘사해라. "
     "화풍·조명·필름그레인·'no text' 같은 문구는 넣지 마라(자동으로 붙는다)\n"
     "- 실제 사건이면 확인된 사실만. 확정되지 않은 내용은 단정하지 마라\n\n"
     "출력은 아래 JSON 하나만:\n"
