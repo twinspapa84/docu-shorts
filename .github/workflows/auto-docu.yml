@@ -1,0 +1,118 @@
+name: auto-docu
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "소재 직접 지정 (비워 두면 자동 서칭)"
+        required: false
+        default: ""
+        type: string
+      slot:
+        description: "업로드 예약 슬롯 (참고용)"
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - morning
+          - evening
+  schedule:
+    # KST 10:40 / 18:40 — 11:30 / 19:30 예약 업로드 전에 렌더를 끝내 둔다
+    - cron: "40 1 * * *"
+    - cron: "40 9 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-docu
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      INPUT_TOPIC: ${{ github.event.inputs.topic }}
+      INPUT_SLOT: ${{ github.event.inputs.slot }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check OPENAI_API_KEY
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::OPENAI_API_KEY 시크릿이 없습니다. Settings > Secrets and variables > Actions 에서 추가하세요."
+            exit 1
+          fi
+
+      - name: 소재 서칭 · 렌더
+        run: |
+          SLOT="${INPUT_SLOT:-auto}"
+          CASE_NO="CASE-$(date +%m%d)"
+          if [ -n "$INPUT_TOPIC" ]; then
+            echo "직접 지정한 소재: $INPUT_TOPIC"
+            python main.py --topic "$INPUT_TOPIC" --dry-run --slot "$SLOT" \
+              --case-no "$CASE_NO" --output output/docu_short.mp4
+          else
+            python main.py --auto-topic --dry-run --slot "$SLOT" \
+              --case-no "$CASE_NO" --output output/docu_short.mp4
+          fi
+
+      - name: Upload video and metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docu-short-${{ github.run_number }}
+          path: |
+            output/docu_short.mp4
+            output/metadata.json
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Summarize
+        if: always()
+        run: |
+          if [ -f output/metadata.json ]; then
+            python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          m = json.load(open("output/metadata.json", encoding="utf-8"))
+          src = m.get("source") or {}
+          print(f"### 🎬 {m.get('title')}")
+          print(f"- 길이: {m.get('duration_seconds')}s · 컷 {len(m.get('cuts') or [])}개")
+          print(f"- 소재: {src.get('source_title')} ({src.get('source')})")
+          print(f"- 출처: {src.get('source_url')}")
+          print(f"- 영상: `{m.get('video_path')}`")
+          PY
+          fi
+
+      - name: Commit history.json
+        if: success()
+        run: |
+          if [ -z "$(git status --porcelain history.json)" ]; then
+            echo "history.json 변경 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json
+          git commit -m "chore: record used topic $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
