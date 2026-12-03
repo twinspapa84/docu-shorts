@@ -83,8 +83,8 @@ OPENAI_TTS_MODEL = os.environ.get("DOCU_TTS_MODEL", "tts-1")   # tts-1 | gpt-4o-
 OPENAI_TTS_VOICE = os.environ.get("DOCU_TTS_VOICE", "onyx")    # onyx | ash | echo | fable
 OPENAI_TTS_SPEED = float(os.environ.get("DOCU_TTS_SPEED", "1.08"))
 
-TOTAL_CHARS_RANGE = (280, 330)     # 대본 전체 나레이션 목표 분량
-CUT_CHARS_RANGE = (45, 55)         # 컷당 나레이션 목표 분량
+TOTAL_CHARS_RANGE = (340, 420)     # 대본 전체 나레이션 목표 분량 (약 45초)
+CUT_CHARS_RANGE = (55, 70)         # 컷당 나레이션 목표 분량
 TAIL_SECONDS = 0.6                 # 마지막 컷 여운
 
 # 모든 이미지에 붙는 공통 화풍
@@ -188,7 +188,7 @@ SCRIPT_PROMPT = (
     "형식:\n"
     "- title: 한국어 제목(24자 이내). 클릭을 부르는 한 문장. 따옴표·이모지·해시태그 금지\n"
     "- cuts: 정확히 6개. 각 컷은 {{\"narration\": 한국어 나레이션, \"image_prompt\": 영어 이미지 묘사}}\n"
-    "- 각 narration은 45~55자(공백 포함). 6컷 합계 280~330자\n"
+    "- 각 narration은 공백 포함 55~70자. 6컷 합계 340~420자 (약 45초 분량이다. 짧으면 안 된다)\n"
     "- 1컷 첫 문장은 스크롤을 멈추게 하는 훅, 6컷은 여운이나 반전으로 끝맺음\n"
     "- image_prompt는 실존 인물의 얼굴이 아닌 장면·공간·분위기 위주 영어 묘사 1~2문장. "
     "화풍·조명·필름그레인·'no text' 같은 문구는 넣지 마라(자동으로 붙는다)\n"
@@ -253,9 +253,9 @@ def _script_problems(title, cuts):
         problems.append(f"컷 {len(cuts)}개(6개 필요)")
     total = sum(len(c["narration"]) for c in cuts)
     low, high = TOTAL_CHARS_RANGE
-    if cuts and not (low - 20 <= total <= high + 30):
+    if cuts and not (low - 25 <= total <= high + 25):
         problems.append(f"나레이션 합계 {total}자({low}~{high}자 목표)")
-    short = [i + 1 for i, c in enumerate(cuts) if not (35 <= len(c["narration"]) <= 70)]
+    short = [i + 1 for i, c in enumerate(cuts) if not (45 <= len(c["narration"]) <= 80)]
     if short:
         problems.append(f"{short}번 컷 길이 이탈")
     return problems
@@ -282,7 +282,8 @@ def generate_docu_script(topic, summary=None):
                     "role": "user",
                     "content": "직전 출력이 형식에 맞지 않았다: "
                     + ", ".join(last_problems)
-                    + ". cuts는 반드시 6개, 각 narration 45~55자, 합계 280~330자로 다시 써라. JSON만 출력.",
+                    + ". cuts는 반드시 6개, 각 narration 55~70자, 합계 340~420자로 다시 써라. "
+                    "짧게 줄이지 말고 사건의 경위·분위기를 살려 자연스럽게 늘려라. JSON만 출력.",
                 }
             )
         resp = client.chat.completions.create(
