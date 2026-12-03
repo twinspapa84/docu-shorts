@@ -204,9 +204,9 @@ def _script_problems(title, cuts):
         problems.append(f"컷 {len(cuts)}개(6개 필요)")
     total = sum(len(c["narration"]) for c in cuts)
     low, high = TOTAL_CHARS_RANGE
-    if cuts and not (low - 40 <= total <= high + 40):
+    if cuts and not (low - 20 <= total <= high + 30):
         problems.append(f"나레이션 합계 {total}자({low}~{high}자 목표)")
-    short = [i + 1 for i, c in enumerate(cuts) if not (30 <= len(c["narration"]) <= 75)]
+    short = [i + 1 for i, c in enumerate(cuts) if not (35 <= len(c["narration"]) <= 70)]
     if short:
         problems.append(f"{short}번 컷 길이 이탈")
     return problems
@@ -217,6 +217,7 @@ def generate_docu_script(topic):
     client = _get_client()
     prompt = SCRIPT_PROMPT.format(topic=topic)
     last_problems = []
+    fallback = None  # 6컷은 갖췄지만 분량만 어긋난 경우 (무인 실행 보호용)
     for attempt in range(2):
         messages = [{"role": "user", "content": prompt}]
         if attempt:
@@ -245,8 +246,18 @@ def generate_docu_script(topic):
             total = sum(len(c["narration"]) for c in cuts)
             print(f"  대본: '{title}' / 6컷 / 나레이션 {total}자")
             return {"title": title, "cuts": cuts}
+        if title and len(cuts) == CUT_COUNT:
+            fallback = {"title": title, "cuts": cuts}
         last_problems = problems
         print(f"  [재시도 {attempt + 1}] 대본 형식 문제: {', '.join(problems)}")
+
+    if fallback:
+        total = sum(len(c["narration"]) for c in fallback["cuts"])
+        print(
+            "  [경고] 분량이 목표와 달라도 6컷이 완성되어 그대로 진행합니다 "
+            f"(나레이션 {total}자, 문제: {', '.join(last_problems)})"
+        )
+        return fallback
 
     raise RuntimeError("대본 생성 실패: " + ", ".join(last_problems))
 
