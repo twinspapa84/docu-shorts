@@ -338,7 +338,8 @@ def _repair_cut(client, script, idx, problems, topic, wiki_text):
         f"검증에서 걸린 이유: {', '.join(problems)}\n"
         f"조건: {_CUT_REPAIR_RULES.get(idx, '')}\n"
         + ("\n".join(neighbors) + "\n" if neighbors else "")
-        + "원문에 없는 사실·가설 금지(원문에 suicide가 없으면 '자살'을 쓰지 않는다). "
+        + "사람이 말하듯 자연스러운 한국어로 쓴다('시사한다·의미한다·충돌한다·양상을 보인다' 같은 번역투 금지). "
+        "원문에 없는 사실·가설 금지(원문에 suicide가 없으면 '자살'을 쓰지 않는다). "
         "나이·연도·개수·시각은 아라비아 숫자로 쓴다. "
         "자막에 그대로 나가니 영문·따옴표·괄호 병기 금지.\n"
         "출력은 JSON 하나: {\"narration\": \"...\", \"source_quote\": \"근거가 된 영문 원문 문장 그대로\"}\n\n"
@@ -387,6 +388,9 @@ VAGUE_FILLERS = (
     "상상을 초월", "베일에 싸", "미스터리로 남", "오늘도 계속",
     "지금도 미제", "여전히 미제",
 )
+# 번역투·논문체 — 자막에서 사람 말처럼 읽히지 않는다
+STIFF_PHRASES = ("시사한다", "시사합니다", "의미한다", "의미합니다", "충돌한다", "충돌합니다",
+                 "양상을 보", "양상이", "불러일으킨다", "불러일으킵니다")
 # 컷 1 — 사건을 소개만 하는 예고편 말투
 TRAILER_PHRASES = (
     "오늘도 계속", "지금도 이어지", "지금도 계속", "미스터리는 계속",
@@ -521,6 +525,12 @@ def _issues(script, wiki_text=None):
     for i in (2, 3):
         if i < len(cuts) and any(v in (cuts[i].get("narration") or "") for v in VAGUE_FILLERS):
             issues.append((i, f"{i + 1}컷이 추상적 형용사만 씀"))
+    # 번역투·논문체 문장은 사람 말로 다시 쓴다
+    for i, cut in enumerate(cuts):
+        narration = cut.get("narration") or ""
+        hit = next((p for p in STIFF_PHRASES if p in narration), None)
+        if hit:
+            issues.append((i, f"{i + 1}컷이 번역투·논문체('{hit}')"))
     # 원문에 자살 정황이 없는데 '자살'을 지어내는 것을 막는다 (실제로는 살해 사건이었다)
     if wiki_text and not re.search(r"suicide|self-inflicted|took his own life|killed himself", wiki_text, re.I):
         for i, cut in enumerate(cuts):
