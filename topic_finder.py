@@ -676,6 +676,16 @@ _SENSITIVE_SUBJECT = re.compile(
     r"kim jong|saddam hussein|gaddafi|qaddafi|khomeini|ayatollah|fatwa|rushdie|"
     r"war criminal|ustaše|ustase|chetnik|ss officer|putin|kremlin|ukrain|zelensky|dugin",
     re.IGNORECASE)
+# 테러리스트·극단주의 인물/조직 — 요약 어느 위치에 나와도 소재에서 뺀다
+# (아부 니달처럼 'was a Palestinian militant'가 첫 문장에 있어도, 조직명이 뒤에 있어도 걸러낸다)
+_TERROR_SUBJECT = re.compile(
+    r"\bterroris\w*|\bmilitant\w*|\bjihad\w*|\bextremis\w*|\bfundamentalis\w*|"
+    r"\bfedayeen\b|\bsuicide bomb\w*|\bguerrilla\b|\bguerilla\b|\bparamilitar\w*|"
+    r"\binsurgen\w*|"
+    r"\babu nidal\b|\bal[- ]?qaeda\b|\bislamic state\b|\bisis\b|\bhamas\b|"
+    r"\bhezbollah\b|\bhizbollah\b|\btaliban\b|\bboko haram\b|\bal[- ]?shabaab\b|"
+    r"\blashkar\b|\bjaish\b|\bkilluk\b|\bpkk\b|\beta\b|\bfarc\b",
+    re.IGNORECASE)
 # 고대사·미라·유골 문서는 '실화 미스터리' 소재가 아니다
 _ANCIENT_SUBJECT = re.compile(
     r"\b(?:BCE|BC|ancient|pharaoh|dynasty|archaeolog\w*|mummy|bog bod\w*|skeleton)\b",
@@ -708,7 +718,10 @@ def _news_ad_safe(title, summary):
         return False
     if not _ad_safe(text):
         return False
-    if _SENSITIVE_SUBJECT.search(text[:300]):
+    # 요약 앞부분만 보면 뒤에 나오는 민감 인물·조직을 놓친다 — 요약 전체를 검사
+    if _SENSITIVE_SUBJECT.search(text):
+        return False
+    if _TERROR_SUBJECT.search(text):
         return False
     if _CHILD_VICTIM.search(text[:300]) and _CRIME_SIGNAL.search(text[:300]):
         return False
@@ -719,7 +732,9 @@ def _news_ad_safe(title, summary):
 _FIGURE_ROLE = re.compile(
     r"\b(?:revolutionar(?:y|ies)|revolution|general|colonel|lieutenant|commander|"
     r"admiral|brigadier|marshal|warlord|military|army|navy|air force|soldier|"
-    r"guerrilla|rebel|insurgent|paramilitar|militia|"
+    r"guerrilla|guerilla|rebel|insurgent|paramilitar|militia|militant|"
+    r"terrorist|terrorism|jihadist|jihadi|extremist|fundamentalist|fedayeen|"
+    r"suicide bomber|\bhijacker\b|"
     r"politician|statesman|president|prime minister|foreign minister|defence minister|"
     r"senator|congressman|congresswoman|member of parliament|mp|governor|mayor|"
     r"diplomat|ambassador|monarch|king|queen|emperor|empress|prince|princess|"
@@ -751,8 +766,12 @@ def _figure_penalty(title, text):
     작가·배우·선수처럼 직업이 앞세워진 유명인 사망 문서는 0.45(감점),
     본문 뒤쪽에만 역할어가 스치면 0.45, 아니면 1.0.
     """
-    head = f"{title or ''} {text or ''}".strip()[:240]
-    if _SENSITIVE_SUBJECT.search(head):
+    full_text = f"{title or ''} {text or ''}".strip()
+    head = full_text[:240]
+    # 민감 인물·테러·극단주의는 요약 뒷부분에만 나와도 제외한다
+    if _SENSITIVE_SUBJECT.search(full_text):
+        return 0.0
+    if _TERROR_SUBJECT.search(full_text[:1500]):
         return 0.0
     if _ANCIENT_SUBJECT.search(head):
         return 0.0

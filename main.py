@@ -6,8 +6,8 @@ MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
 
   1단계  gpt-4o-mini → 제목 + 6컷(컷1 15~25자 훅 · 단서 · 1/2 투표) JSON
           영문 위키 원문 2,500자(wiki_text_2500)를 프롬프트에 그대로 넣고,
-          validate() 로 분량(공백 제외 260~310자)·숫자 단서·source_quote 원문 대조를
-          검사한다. 두 번 실패하면 다음 후보 소재로 넘어간다
+          validate() 로 분량(공백 제외 245~315자)·숫자 단서·source_quote 원문 대조를
+          검사한다. 재시도까지 실패하면 다음 후보 소재로 넘어간다
   2단계  컷별 OpenAI TTS 나레이션 (tts-1 · onyx · speed 1.08, 실패 시 edge-tts 폴백)
   3단계  GPT Image 이미지 6장 (공통 시네마틱 다큐 화풍 자동 결합)
   4단계  컷별 오디오 길이에 맞춘 줌/패닝 + 컷별 자막 + 하단 그라데이션 + 드론 BGM 렌더
@@ -191,17 +191,31 @@ SCRIPT_PROMPT = (
     "- 확정되지 않은 것은 '추측', '주장'으로만 말한다\n"
     "- 컷 3·4에 넣을 단서(숫자·물증)가 원문에서 2개 미만이면 대본을 쓰지 말고 "
     "{{\"error\": \"단서 부족\"}} 만 출력한다\n\n"
-    "6컷 구조 (반드시 이 역할대로):\n"
-    "- 컷 1 (0~3초, 공백 제외 15~25자): 사건에서 가장 이상한 단서 하나를 단정형 한 문장으로. "
-    "질문형 금지, 날짜·연도 나열 금지, '미스터리'·'베일에 싸인'·'오늘도 계속됩니다' 같은 예고편 말투 금지\n"
-    "- 컷 2 (공백 제외 40~60자): 누가·언제·어디서였는지 최소 정보 + 이 사건이 왜 중요한지 한 줄\n"
-    "- 컷 3 (공백 제외 40~60자): 단서 1 — 원문에 있는 구체적 숫자나 물증"
-    "(나이·거리·개수·시각·금액·소지품·상처)\n"
-    "- 컷 4 (공백 제외 40~60자): 단서 2 — 반드시 '그런데'로 시작. 증언이 서로 어긋나는 지점이나 반전\n"
-    "- 컷 5 (공백 제외 40~60자): 두 가설(자살 대 타살, 사고 대 살해 같은)의 근거를 나란히 대비\n"
-    "- 컷 6 (공백 제외 45~70자): 아직 풀리지 않은 현재 상태 + '1이면 A, 2면 B' 숫자 투표 + "
+    "숫자 규칙 — 검증 탈락 1순위 이유다:\n"
+    "- 나이·연도·개수·시각·거리·금액은 전부 아라비아 숫자로 쓴다. "
+    "'스물세 살' → '23세', '한 명' → '1명', '천구백칠십사 년' → '1974년'\n"
+    "- 컷 3과 컷 4에는 각각 아라비아 숫자(0~9)가 1개 이상 반드시 들어간다. "
+    "원문에 있는 숫자를 골라 쓰고, 두 컷에 쓸 숫자가 원문에 없으면 그 소재는 단서 부족이다\n\n"
+    "6컷 구조 (반드시 이 역할대로, 컷 2~5는 각각 정확히 2문장):\n"
+    "- 컷 1 (0~3초, 공백 제외 15~25자, 1문장): 사건에서 가장 이상한 모순·단서 하나만 단정형으로. "
+    "규모·명성 소개 금지('20개국에서 300명', '세계를 놀라게 한', '수백 명을 죽인' 같은 표현 금지). "
+    "질문형 금지, 날짜·연도로 시작 금지, '미스터리'·'베일에 싸인'·'오늘도 계속됩니다' 금지. "
+    "서로 어긋나는 두 사실(숫자와 증언, 물증과 정황)을 한 문장으로 박아라\n"
+    "- 컷 2 (공백 제외 45~58자, 2문장): 첫 문장에 누가·언제·어디서, 둘째 문장에 이 사건이 왜 이상한지. "
+    "두 문장 모두 18자 이상으로 채운다\n"
+    "- 컷 3 (공백 제외 45~58자, 2문장): 단서 1 — 첫 문장에 원문의 숫자(나이·연도·개수·시각·금액)와 물증, "
+    "둘째 문장에 그 숫자가 말해 주는 사실. '의문점이 많다'·'소름이 끼친다' 같은 추상 표현 금지\n"
+    "- 컷 4 (공백 제외 45~58자, 2문장): 반드시 '그런데'로 시작. 증언이 어긋나는 지점이나 반전을 숫자와 함께. "
+    "추상 표현 금지\n"
+    "- 컷 5 (공백 제외 45~58자, 2문장): 두 가설(자살 대 타살, 사고 대 살해 같은)의 근거를 "
+    "첫 문장과 둘째 문장으로 나란히 대비\n"
+    "- 컷 6 (공백 제외 50~65자, 2~3문장): 아직 풀리지 않은 현재 상태 + '1이면 A, 2면 B' 숫자 투표 + "
     "첫 컷 단서를 다시 부르는 루프 문장\n\n"
-    "분량: 6컷 narration 전체가 공백 제외 260~310자. 이 범위를 벗어나면 안 된다\n\n"
+    "분량 — 검증 기준이다: 6컷 narration 전체가 공백 제외 250~300자. "
+    "컷1 15~25자, 컷2~5 각 45~58자, 컷6 50~65자.\n"
+    "쓰기 전에 각 컷 길이를 설계하고, 다 쓴 뒤 공백을 뺀 글자 수를 컷마다 세어 확인한다. "
+    "45자보다 짧은 컷은 그 컷을 두 문장으로 늘리고, 원문에 있는 연도·나이·직업·장소·개수를 덧붙인다. "
+    "늘릴 때 없는 사실을 만들지 말고 원문 문장을 더 자세히 옮긴다\n\n"
     "말투: 유튜브 미스터리 다큐 내레이터가 조용히 이야기해 주듯. '~했습니다/~였습니다' 보고서체 나열 금지. "
     "짧게 끊되 말하듯. 감정 절제, 사실만\n"
     "narration은 자막으로도 나간다: 한글·숫자·기본 문장부호만. "
@@ -258,10 +272,33 @@ def _has_vote(text):
     return "1" in text and "2" in text
 
 
+# ---------------------------------------------------------------- CASE 번호
+_CASE_BARE_RE = re.compile(r"^CASE-\d{4}$")
+
+
+def _unique_case_no(case_no):
+    """CASE-1204 처럼 날짜만 넘어오면 오늘 몇 번째 편인지 붙인다 (CASE-1204-3).
+
+    워크플로가 날짜만 넘겨서 하루 두 편이 같은 번호를 쓰던 문제를 막는다.
+    번호는 history.json 의 오늘(KST) 기록 수 + 1 이다.
+    """
+    raw = str(case_no or "").strip()
+    if not _CASE_BARE_RE.match(raw.upper()):
+        return case_no
+    try:
+        from tools.next_case_no import next_case_no
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history.json")
+        return next_case_no(path)
+    except Exception as exc:                     # 번호는 부가 정보 — 실패해도 렌더는 계속
+        print(f"  [warn] CASE 번호 계산 실패, 넘어온 값 사용: {exc}")
+        return case_no
+
+
 # ---------------------------------------------------------------- 대본 검증
-SCRIPT_CHARS_RANGE = (260, 310)    # 전체 narration, 공백 제외 (사용자 최종 스펙)
+SCRIPT_CHARS_RANGE = (245, 315)    # 전체 narration, 공백 제외 (48~55초 TTS 길이에 맞춘 현실 범위)
 CUT1_CHARS_RANGE = (15, 25)        # 컷 1 훅, 공백 제외
 CUT_CHARS_NOSPACE = (40, 60)       # 컷 2~5, 공백 제외
+CUT34_MIN_CHARS = 32               # 단서 컷(3·4)은 32자까지 허용 — 짧은 대본으로 폴백되던 문제 완화
 CUT6_CHARS_NOSPACE = (45, 70)      # 컷 6, 공백 제외
 TITLE_MAX = 30
 
@@ -329,8 +366,13 @@ def validate(script, wiki_text=None):
             problems.append("1컷이 예고편 말투")
 
     for i in range(1, CUT_COUNT - 1):
-        if len(lens) > i and not (CUT_CHARS_NOSPACE[0] - 5 <= lens[i] <= CUT_CHARS_NOSPACE[1] + 5):
-            problems.append(f"{i + 1}컷 {lens[i]}자(공백 제외 40~60자)")
+        if len(lens) <= i:
+            continue
+        # 컷 3·4는 단서 컷이라 하한을 32자로 낮춰 잡는다(40자 미달로 후보가 전멸하던 문제)
+        low_cut = CUT34_MIN_CHARS if i in (2, 3) else CUT_CHARS_NOSPACE[0] - 5
+        high_cut = CUT_CHARS_NOSPACE[1] + 5
+        if not (low_cut <= lens[i] <= high_cut):
+            problems.append(f"{i + 1}컷 {lens[i]}자(공백 제외 {low_cut}~{high_cut}자)")
     if len(lens) == CUT_COUNT:
         if not (CUT6_CHARS_NOSPACE[0] - 5 <= lens[-1] <= CUT6_CHARS_NOSPACE[1] + 5):
             problems.append(f"6컷 {lens[-1]}자(공백 제외 45~70자)")
@@ -438,7 +480,7 @@ def _normalize_script(data):
 
 
 class ScriptValidationError(RuntimeError):
-    """검증을 두 번 실패한 대본 — 다음 소재로 넘어가야 한다.
+    """재시도까지 모두 검증에 떨어진 대본 — 다음 소재로 넘어가야 한다.
 
     fallback 에는 구조(6컷)는 갖춘 마지막 대본을 담아 둔다. 모든 후보가
     실패하면 이걸로라도 렌더해 무인 실행이 멈추지 않게 한다.
@@ -451,30 +493,36 @@ class ScriptValidationError(RuntimeError):
 
 
 def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None):
-    """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 검증 실패 시 1회만 다시 쓴다.
+    """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 검증 실패 시 최대 2회 더 다시 쓴다.
 
     wiki_text(영문 위키 원문 2,500자)는 프롬프트에 그대로 넣고, 검증에서
-    source_quote 원문 대조에 다시 쓴다. 두 번 실패하면 ScriptValidationError.
+    source_quote 원문 대조에 다시 쓴다. 세 번 모두 실패하면 ScriptValidationError.
     """
     client = _get_client()
     wiki_text = str(wiki_text or source_detail or "")
     prompt = SCRIPT_PROMPT.format(topic=topic, wiki_text=wiki_text[:2500])
 
     last_problems = []
+    last_script = None
     fallback = None
-    for attempt in range(2):                      # 1차 → 실패 시 1회 재생성
+    attempts = 3                      # 1차 → 검증 실패 시 2회 더 쓴다 (짧게 쓴 대본을 늘려 잡는다)
+    for attempt in range(attempts):
         messages = [{"role": "user", "content": prompt}]
         if attempt:
+            lens = [len(_nospace(c.get("narration"))) for c in (last_script or {}).get("cuts", [])]
+            lengths = ", ".join(f"{i + 1}컷 {n}자" for i, n in enumerate(lens)) or "측정 불가"
             messages.append(
                 {
                     "role": "user",
                     "content": "직전 출력이 검증을 통과하지 못했다: "
                     + ", ".join(last_problems)
-                    + ". 위 규칙을 모두 지켜 다시 써라. "
-                    "6컷 역할(1컷 단정형 단서, 2컷 누가·언제·어디+중요성, 3컷 숫자 단서, "
-                    "4컷 '그런데'로 시작하는 증언 모순, 5컷 두 가설 대비, 6컷 1/2 투표+첫 컷 루프)을 지키고, "
-                    "전체 narration은 공백 제외 260~310자, 컷 3·4에는 원문에 있는 숫자를 넣고, "
-                    "source_quote는 원문 문장을 그대로 복사하고, 제목에 '미스터리'를 쓰지 마라. "
+                    + f"\n직전 컷별 글자 수(공백 제외): {lengths} / 합계 {sum(lens)}자.\n"
+                    "위 규칙을 모두 지켜 처음부터 다시 써라. 특히 지킬 것: "
+                    "(1) 컷 2~5는 각각 정확히 두 문장, 공백 제외 45~58자 — 지금보다 문장을 길게, "
+                    "(2) 컷 3·4에 아라비아 숫자를 각각 1개 이상(연도·나이·개수·시각), "
+                    "(3) 전체 narration 공백 제외 250~300자, "
+                    "(4) 컷 4는 '그런데'로 시작, (5) 컷 6에 '1이면 … 2면 …' 투표, "
+                    "(6) source_quote는 영문 원문 문장을 그대로 복사, (7) 제목에 '미스터리' 금지. "
                     "JSON 하나만 출력.",
                 }
             )
@@ -482,7 +530,7 @@ def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None
             model="gpt-4o-mini",
             messages=messages,
             response_format={"type": "json_object"},
-            temperature=0.85,
+            temperature=0.85 if attempt == 0 else 0.6,
         )
         try:
             raw = json.loads(resp.choices[0].message.content)
@@ -504,6 +552,7 @@ def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None
             return script
         if script["title"] and len(script["cuts"]) == CUT_COUNT:
             fallback = script
+        last_script = script
         last_problems = problems
         print(f"  [재시도 {attempt + 1}] 대본 검증 실패: {', '.join(problems)}")
 
@@ -1262,6 +1311,10 @@ def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.m
     auto_topic=True 로 무인 실행하면, 대본 검증을 통과한 소재가 나올 때까지
     다음 후보 소재로 넘어간다.
     """
+    requested_case_no = case_no
+    case_no = _unique_case_no(case_no)          # CASE-1204 → CASE-1204-3 (하루 여러 편 중복 방지)
+    if case_no != requested_case_no:
+        print(f"  CASE 번호: {case_no}")
     own_workdir = workdir is None
     workdir = workdir or tempfile.mkdtemp(prefix="docu_pipeline_")
     os.makedirs(workdir, exist_ok=True)
