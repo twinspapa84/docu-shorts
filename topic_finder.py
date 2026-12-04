@@ -786,7 +786,8 @@ def _figure_penalty(title, text):
 
 # 수익화(광고 게재)에 불리한 소재는 건너뛴다 — 성폭력·훼손 묘사, 어린이 피해자
 _AD_UNSAFE = re.compile(
-    r"rape|raped|sexual|prostitut|dismember|mutilat|molest|torture|child porn",
+    r"rape|raped|sexual|prostitut|dismember|mutilat|molest|torture|child porn|"
+    r"brothel|sex work|pimp|slavery|trafficking",
     re.IGNORECASE)
 
 

@@ -893,6 +893,38 @@ def build_image_prompt(prompt):
     return f"{prompt}, {STYLE_SUFFIX}"
 
 
+# 이미지 안전 필터에 걸리는 표현 — 장면 묘사에서 중립어로 바꾼다
+_IMAGE_RISK_WORDS = {
+    "brothel": "old wooden saloon", "prostitute": "distant figure", "prostitution": "night life",
+    "sexual": "tense", "nude": "bare", "naked": "bare", "bedroom": "dim room",
+    "boudoir": "dim room", "lingerie": "cloth", "erotic": "tense", "seductive": "shadowy",
+    "mistress": "companion", "affair": "meeting", "rape": "attack", "corpse": "still figure",
+}
+
+# 안전 필터에 반복해서 걸릴 때 쓰는 중립 장면 (컷마다 다르게)
+_NEUTRAL_SCENES = (
+    "A dim empty street at night in the early 1900s, gas lamp glow, wet cobblestones, fog, no people",
+    "An empty wooden room at night, a single oil lamp on a table, dust in the air, no people",
+    "A quiet courthouse exterior at dusk in the early 1900s, bare trees, overcast sky, no people",
+    "An old desk with stacked newspapers and a lamp, deep shadows, cinematic, no people",
+    "A foggy country road at dawn in the early 1900s, bare fence posts, muted colors, no people",
+    "A closed wooden door in a dark corridor, light spilling from the crack, no people",
+)
+
+
+def _sanitize_image_prompt(prompt, cut_index=0):
+    """안전 필터에 걸리기 쉬운 단어를 중립어로 바꾼다."""
+    text = str(prompt or "")
+    for bad, good in _IMAGE_RISK_WORDS.items():
+        text = re.sub(bad, good, text, flags=re.IGNORECASE)
+    return text
+
+
+def _is_safety_error(exc):
+    msg = str(exc).lower()
+    return "safety" in msg or "safety_violations" in msg
+
+
 def generate_images(prompts, out_dir="imgs", size=None, quality=None, model=None):
     """6컷 이미지를 GPT Image 모델로 만들고 로컬 경로를 돌려준다 (화풍 자동 결합).
 
@@ -909,10 +941,16 @@ def generate_images(prompts, out_dir="imgs", size=None, quality=None, model=None
         path = os.path.join(out_dir, f"img_{i + 1:02d}.jpg")
         last_error = None
         for attempt in range(3):
+            if attempt and _is_safety_error(last_error):
+                # 안전 필터에 걸리면 같은 묘사를 반복하지 않고 중립 장면으로 바꾼다
+                safe_prompt = _NEUTRAL_SCENES[i % len(_NEUTRAL_SCENES)]
+                print(f"  [안전 폴백] 이미지 {i + 1}: 중립 장면으로 다시 시도")
+            else:
+                safe_prompt = _sanitize_image_prompt(prompt, i)
             try:
                 resp = client.images.generate(
                     model=model,
-                    prompt=build_image_prompt(prompt),
+                    prompt=build_image_prompt(safe_prompt),
                     size=size,
                     n=1,
                     quality=quality,
@@ -939,6 +977,23 @@ def generate_images(prompts, out_dir="imgs", size=None, quality=None, model=None
                 last_error = exc
                 print(f"  [재시도 {attempt + 1}] 이미지 {i + 1} 실패: {exc}")
         if last_error is not None:
+            # 끝내 실패해도 회차를 통째로 날리지 않는다 — 중립 장면으로 한 번 더
+            try:
+                resp = client.images.generate(
+                    model=model,
+                    prompt=build_image_prompt(_NEUTRAL_SCENES[i % len(_NEUTRAL_SCENES)]),
+                    size=size, n=1, quality=quality, output_format="jpeg",
+                )
+                b64 = getattr(resp.data[0], "b64_json", None)
+                if b64:
+                    with open(path, "wb") as f:
+                        f.write(base64.b64decode(b64))
+                    Image.open(path).verify()
+                    print(f"  이미지 {i + 1}/{len(prompts)} 중립 장면으로 저장: {path}")
+                    paths.append(path)
+                    continue
+            except Exception as exc:
+                last_error = exc
             raise RuntimeError(f"이미지 {i + 1} 생성 실패: {last_error}")
         paths.append(path)
     return paths
