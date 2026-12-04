@@ -8,8 +8,12 @@
 모으는 곳
   1) 위키백과 분류        미제 살인·미제 사망·설명 안 되는 실종·미해결 사건·미스터리
                           → 문서별 최근 조회수(Wikimedia Pageviews API)로 인기 순위를 매긴다
-  2) Google News RSS      미제사건·실종·미스터리 실화 기사 (한국어/영어, 503이면 짧게 재시도)
-  3) Reddit               r/UnresolvedMysteries, r/mystery, r/creepy, r/todayilearned
+  2) 위키백과 검색 시드   '답이 있는' 반전 실화 — DNA 오염·오인 수사·거짓 자백·무죄 판결·
+                          뒤늦게 해결된 사건·표류 생존·미스터리로 남았다가 밝혀진 사건.
+                          미제만 긁으면 결말(반전)이 없어 50초 쇼츠의 마지막 한 줄을 못 만든다.
+                          요약에 반전·대조 표지어가 있는 문서에 점수를 더한다(_twist_score).
+  3) Google News RSS      미제사건·실종·미스터리·뒤늦게 해결된 사건 기사 (한국어/영어, 503이면 짧게 재시도)
+  4) Reddit               r/UnresolvedMysteries, r/mystery, r/creepy, r/todayilearned
                           (클라우드 IP에서 403이 잦아 실패하면 조용히 건너뛴다)
 
 소재 필터
@@ -91,6 +95,61 @@ WIKI_LIST_PAGES = [
     "List of unsolved deaths",
 ]
 
+# '답이 있는' 반전 실화를 끌어오는 위키백과 검색 시드.
+#   미제 사건만 모으면 결말이 없어서 50초 쇼츠의 엔딩(리프레이밍 한 줄)을 쓸 재료가 없다.
+#   벤치마킹(철멍뭉·미로테일·파아아란생각)에서 30만~170만 회가 나온 편은 전부
+#   '어긋난 두 사실 → 밝혀진 진상' 구조였다.
+TWIST_SEED_QUERIES = [
+    ("DNA contamination cotton swabs serial killer", "dna"),
+    ("DNA found at many crime scenes contamination", "dna"),
+    ("mistaken identity police investigation", "mistaken"),
+    ("false confession murder case", "confession"),
+    ("wrongful conviction DNA exoneration", "exonerated"),
+    ("cold case solved decades later DNA", "solved"),
+    ("survival stranded at sea", "survival"),
+    ("medical mystery doctors could not explain", "medical"),
+    ("unidentified body identified DNA genealogy", "identified"),
+    ("mistaken death declaration found alive", "alive"),
+    ("forensic science error case", "forensic"),
+]
+TWIST_SEED_HITS = 6        # 시드 하나당 살펴볼 검색 결과 수
+TWIST_SUMMARY_LOOKUPS = 60  # 요약 조회(네트워크 1회/건) 총량 제한
+TWIST_POOL_TARGET = 14     # 이만큼 후보가 모이면 남은 시드는 건너뛴다
+
+# 검색으로 걸러야 하는 '개념 문서' — 사건이 아니라 용어 설명이라 대본 재료가 없다
+WIKI_CONCEPT_TITLES = {
+    "exoneration", "contaminated evidence", "touch dna", "miscarriage of justice",
+    "false confession", "dna", "dna profiling", "forensic science", "evidence",
+    "cold case", "missing person", "survival", "search and rescue", "identification",
+    "wrongful conviction", "police misconduct", "eyewitness identification",
+    "forensic identification", "investigation", "crime scene", "autopsy",
+    "investigative genetic genealogy", "genetic genealogy", "serial killer",
+}
+
+# 반전이 '있다'는 표지 — 이 문서는 결말을 줄 수 있다
+_TWIST_RESOLUTION = re.compile(
+    r"turned out|it was later|later revealed|subsequent(?:ly)? (?:investigation|testing)|"
+    r"investigators (?:concluded|determined|found)|was actually|were actually|in fact|"
+    r"was found to be|were found to be|confessed|admitted to|\bsolved\b|\bcleared\b|exonerat|"
+    r"acquitted|contaminat|traced (?:back )?to|identified (?:as|through)|\bmatched\b|mismatch|"
+    r"mistaken|mistake|error|wrongly|falsely|fabricat|hoax|debunked|reversed|overturned|"
+    r"never existed|no such|had never|did not exist|rescued?\b|found alive|\badrift\b|"
+    r"stranded|washed ashore|\brecovered\b",
+    re.IGNORECASE)
+# 모순·대조 표지 — 두 사실이 부딪히는 문장
+_TWIST_CONTRAST = re.compile(
+    r"\bbut\b|however|although|despite|even though|until\b|only (?:connection|clue|link)|"
+    r"could not explain|no trace|never (?:been )?(?:found|solved|caught|identified)|"
+    r"at the same time|coincidence|contradict|inconsistent|discrepan|"
+    r"believed to be|thought to be|presumed",
+    re.IGNORECASE)
+# 검색 시드 결과에서 '사건'인지 확인하는 최소 신호
+_SEED_STORY_SIGNAL = re.compile(
+    r"disappear|missing|murder|killed|death|died|body|remains|corpse|crime|robbery|"
+    r"burglar|attacked|victim|suspect|convict|trial|prison|surviv|stranded|rescued|"
+    r"hospital|patient|disease|diagnos|forensic|police|investigat|identified|unidentified",
+    re.IGNORECASE)
+
 # 목록에 섞여 들어오는 목록·단체·작품 문서는 소재가 아니다
 WIKI_META_PATTERN = re.compile(
     r"^(list of|lists of|outline of|index of)|"
@@ -103,11 +162,22 @@ WIKI_META_TITLES = {
     "murder", "kidnapping", "unsolved mysteries", "true crime",
 }
 
+# '(2025 film)', '(TV series)' 처럼 작품 동명이인 구분이 붙은 문서는 사건이 아니다
+WIKI_WORK_PATTERN = re.compile(
+    r"\((?:[^)]*\b)?(?:film|films|movie|movies|novel|book|song|album|ep|tv series|"
+    r"television series|miniseries|video game|play|musical|documentary|band|magazine|"
+    r"podcast|series)\b[^)]*\)\s*$",
+    re.IGNORECASE,
+)
+
 GNEWS_QUERIES = [
     ("ko", "미제사건"),
     ("ko", "실종 미스터리 실화"),
+    ("ko", "무죄 판결 DNA 재심"),
     ("en", "unsolved mystery case"),
     ("en", "cold case solved decades later"),
+    ("en", "DNA error wrongful conviction"),
+    ("en", "survived stranded rescued"),
 ]
 
 # 구글뉴스에서 걸러 낼 것: 정책·통계·행정 기사
@@ -336,6 +406,8 @@ def _wiki_meta(title):
     if not title or len(title) > 80:
         return True
     if title.lower() in WIKI_META_TITLES:
+        return True
+    if WIKI_WORK_PATTERN.search(title):
         return True
     return bool(WIKI_META_PATTERN.search(title))
 
@@ -726,7 +798,8 @@ _CRIME_SIGNAL = re.compile(
 # 어린이·청소년 피해 사건은 광고 게재에 불리해 소재로 쓰지 않는다
 _CHILD_VICTIM = re.compile(
     r"\b(?:child|children|boy|girl|teen|teenager|toddler|infant|baby|schoolboy|"
-    r"schoolgirl|minor|\d{1,2}[- ]year[- ]old|aged \d{1,2})\b",
+    r"schoolgirl|minor|\d{1,2}[- ]year[- ]old|aged \d{1,2}|"
+    r"(?:five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)[- ]year[- ]old)\b",
     re.IGNORECASE)
 # 목록형·둘러보기 기사는 사건 하나를 다루지 않아 대본 재료가 안 된다
 _NEWS_LISTICLE = re.compile(
@@ -828,6 +901,28 @@ def _ad_safe(text):
     return True
 
 
+def _twist_score(text):
+    """0.0~1.0 — 이 문서가 '어긋난 두 사실 → 밝혀진 진상' 구조인지.
+
+    50초 쇼츠는 마지막 한 줄에 반전(리프레이밍)을 놓아야 하는데, 미제 사건만 모으면
+    결말이 없어 '아직 풀리지 않았다'로 끝나게 된다. 요약에 해결·오인·오염 표지어가
+    있고 동시에 대조 표지어가 있으면 높게 준다.
+    """
+    text = str(text or "")[:900]
+    if not text:
+        return 0.0
+    resolution = len(_TWIST_RESOLUTION.findall(text))
+    contrast = len(_TWIST_CONTRAST.findall(text))
+    mystery = len(_MYSTERY_WORDS.findall(text))
+    score = (0.42 * min(resolution, 4)
+             + 0.2 * min(contrast, 4)
+             + 0.08 * min(mystery, 3)) / 2.2
+    # 해결 표지도 대조 표지도 없으면 '그냥 사건'이다
+    if resolution == 0 and contrast == 0:
+        return 0.0
+    return round(max(0.0, min(1.0, score)), 3)
+
+
 def _mystery_flavor(text):
     """0.0~1.0 — 사건 설명이 '미스터리 다큐'에 얼마나 어울리는지.
 
@@ -842,6 +937,97 @@ def _mystery_flavor(text):
     if _POLITICS_WORDS.search(head):
         flavor -= 0.25
     return max(0.0, min(1.0, flavor))
+
+
+def _wiki_search_titles(session, query, limit=TWIST_SEED_HITS):
+    """위키백과 전문 검색으로 문서 제목을 찾는다 (목록 문서에 없는 반전 실화용)."""
+    params = {"action": "query", "list": "search", "srsearch": query,
+              "srlimit": str(limit), "srnamespace": "0", "format": "json",
+              "formatversion": "2"}
+    try:
+        resp = session.get("https://en.wikipedia.org/w/api.php", params=params, timeout=TIMEOUT)
+        resp.raise_for_status()
+        hits = resp.json().get("query", {}).get("search", [])
+    except (requests.RequestException, ValueError):
+        return []
+    return [h.get("title") for h in hits if h.get("title")]
+
+
+def fetch_wikipedia_twist_cases(session, log=print):
+    """검색 시드로 '답이 있는' 반전 실화 후보를 모은다.
+
+    검색 결과 → REST 요약(2~3문장) → 안전·인물 필터 → 반전 점수(_twist_score).
+    요약만 보고 거르므로 요청 수가 적고, 고른 1건만 본문을 받아 온다.
+    """
+    pool = []
+    seen = set()
+    lookups = 0
+    for query, tag in TWIST_SEED_QUERIES:
+        if lookups >= TWIST_SUMMARY_LOOKUPS or len(pool) >= TWIST_POOL_TARGET:
+            break
+        titles = _wiki_search_titles(session, query)
+        if not titles:
+            log(f"  [warn] 위키 검색 '{query}' 결과 없음 — 건너뜀")
+            continue
+        kept = 0
+        for title in titles:
+            if lookups >= TWIST_SUMMARY_LOOKUPS:
+                break
+            key = _norm(title)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            if _wiki_meta(title) or title.strip().lower() in WIKI_CONCEPT_TITLES:
+                continue
+            summary = _clean(_wiki_rest_summary(session, title), MAX_SUMMARY)
+            lookups += 1
+            if len(summary) < 120:
+                continue
+            # 사건 문서는 본문에 연도가 있다 — 개념·인물 소개 문서를 이걸로 걸러 낸다
+            if not re.search(r"\b(18|19|20)\d{2}\b", summary):
+                continue
+            if not _SEED_STORY_SIGNAL.search(summary):
+                continue
+            if not _ad_safe(summary) or _figure_penalty(title, summary) <= 0:
+                continue
+            # 어린이·청소년 피해 사건은 광고 게재에 불리해 소재로 쓰지 않는다
+            if _CHILD_VICTIM.search(summary[:300]) and _CRIME_SIGNAL.search(summary[:300]):
+                continue
+            twist = _twist_score(summary)
+            flavor = _mystery_flavor(summary)
+            # '밝혀진 진상'이 있는 문서만 받는다 — 결말 없는 미제는 엔딩을 못 쓴다
+            if not _TWIST_RESOLUTION.search(summary):
+                continue
+            # 반전도 미스터리 결도 없으면 '그냥 사건 소개'라 대본 재료가 안 된다
+            if twist < 0.2 and flavor < 0.45:
+                continue
+            pool.append({
+                "source": "wikipedia_twist",
+                "source_title": title,
+                "topic": re.sub(r"\s*\([^)]*\)$", "", title).strip() or title,
+                "source_url": "https://en.wikipedia.org/wiki/"
+                              + requests.utils.quote(title.replace(" ", "_"), safe=""),
+                "summary": summary,
+                "flavor": flavor,
+                "twist": twist,
+                "seed": tag,
+                "score": (0.35 + 1.5 * flavor + 1.8 * twist),
+            })
+            kept += 1
+        log(f"  위키 검색 '{query}': 후보 {kept}건")
+    if not pool:
+        return []
+
+    pool.sort(key=lambda c: c["score"], reverse=True)
+    ranked = pool[:MAX_PAGEVIEW_LOOKUPS]
+    for candidate in ranked:
+        views = _wiki_pageviews(session, candidate["source_title"])
+        candidate["views"] = views
+        base = max(math.log10(1 + (views or 0)), 1.0)
+        # 관심도(조회수) × 반전 적합도. 반전이 뚜렷한 사건을 미제보다 위로 올린다.
+        candidate["score"] = (0.35 + 1.5 * candidate["flavor"] + 1.8 * candidate["twist"]) * base
+        time.sleep(0.05)
+    return ranked
 
 
 def fetch_wikipedia_cases(session, rng, log=print):
@@ -895,6 +1081,7 @@ def fetch_wikipedia_cases(session, rng, log=print):
             "source_url": entry["url"],
             "summary": entry["text"],
             "flavor": _mystery_flavor(entry["text"]),
+            "twist": _twist_score(entry["text"]),
             "has_ko": bool(ko_title),
             "figure": figure,
             "score": 0.0,
@@ -913,7 +1100,8 @@ def fetch_wikipedia_cases(session, rng, log=print):
         base = max(math.log10(1 + (views or 0)), 1.0)     # 1 ~ 5 안팎
         # 조회수(관심도) × 미스터리 적합도 × 한국어 문서 가중치.
         # 한국어 문서가 있으면 한국 시청자가 바로 알아듣는 소재라 크게 올린다.
-        candidate["score"] = (0.15 + 1.7 * candidate["flavor"]) * base \
+        candidate["score"] = (0.15 + 1.7 * candidate["flavor"]
+                              + 0.9 * candidate.get("twist", 0.0)) * base \
             * (2.0 if candidate["has_ko"] else 0.6) * candidate["figure"]
         time.sleep(0.05)
     return ranked
@@ -1071,7 +1259,9 @@ def fetch_reddit(session, log=print):
 # ---------------------------------------------------------------- 선택
 # 위키 요약은 사건 경위가 들어 있어 대본 재료로 가장 좋고, 뉴스 RSS 요약은
 # 헤드라인 수준이라 낮게 둔다 (뉴스는 위키 후보가 빈약할 때만 쓰이도록)
-SOURCE_WEIGHT = {"wikipedia": 1.0, "reddit": 0.85, "news": 0.35,
+# 반전 실화(위키 검색 시드)는 우리 포맷(모순 → 진상 → 리프레이밍 엔딩)에 가장 잘 맞아
+# 미제 사건 목록(1.0)보다 살짝 위에 둔다.
+SOURCE_WEIGHT = {"wikipedia_twist": 1.1, "wikipedia": 1.0, "reddit": 0.85, "news": 0.35,
                  "backup": 0.6, "backup_recycled": 0.4}
 
 
@@ -1094,7 +1284,8 @@ def collect_candidates(allow_network=True, log=print):
     if allow_network:
         session = _session()
         log("step 1: 공개 피드 수집")
-        for fetcher in (fetch_wikipedia_cases, fetch_google_news, fetch_reddit):
+        for fetcher in (fetch_wikipedia_twist_cases, fetch_wikipedia_cases,
+                        fetch_google_news, fetch_reddit):
             try:
                 if fetcher is fetch_wikipedia_cases:
                     candidates.extend(fetcher(session, random.Random(), log=log))
