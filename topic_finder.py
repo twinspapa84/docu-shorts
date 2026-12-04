@@ -787,7 +787,8 @@ def _figure_penalty(title, text):
 # 수익화(광고 게재)에 불리한 소재는 건너뛴다 — 성폭력·훼손 묘사, 어린이 피해자
 _AD_UNSAFE = re.compile(
     r"rape|raped|sexual|prostitut|dismember|mutilat|molest|torture|child porn|"
-    r"brothel|sex work|pimp|slavery|trafficking",
+    r"brothel|sex work|pimp|slavery|trafficking|"
+    r"porn|adult video|av actress|stripper|erotic|sex industry|adult film",
     re.IGNORECASE)
 
 
@@ -849,6 +850,11 @@ def fetch_wikipedia_cases(session, rng, log=print):
     skipped = 0
     for entry in sample:
         ko_title = ko_map.get(entry["title"])
+        if not _ad_safe(entry["text"]):
+            # 성폭력·성인 산업·어린이 피해 문서는 광고 게재에 불리해 소재에서 뺀다
+            log(f"  [제외] 광고 부적합 소재: {entry.get('display') or entry['title']}")
+            skipped += 1
+            continue
         figure = _figure_penalty(entry["title"], entry["text"])
         if figure <= 0:
             # 혁명가·정치인·군인 암살 같은 인물 문서는 채널 톤과 달라 제외
