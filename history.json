@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-03T19:17:52+09:00",
+  "updated_at": "2026-12-04T11:16:51+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -31,6 +31,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Leon_Jordan",
       "source": "wikipedia",
       "used_at": "2026-12-03T19:17:52+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "메리웨더 루이스",
+      "source_title": "Meriwether Lewis",
+      "source_url": "https://en.wikipedia.org/wiki/Meriwether_Lewis",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T11:16:51+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
