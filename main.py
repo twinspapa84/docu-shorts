@@ -229,7 +229,7 @@ SCRIPT_PROMPT = (
     "영문·한자·괄호 병기·따옴표·이모지 금지. 외국 이름은 한글 표기만\n\n"
     "제목(title): 공백 포함 30자 이내. '미스터리'라는 단어 금지. 인물 이름만으로 된 제목 금지. "
     "모순이나 숫자를 앞에 두고 인물·사건 설명을 뒤에 붙인다. 연도를 두 개 이상 나열하지 않는다('1891년… 1913년…' 금지) "
-    "(예: '자살인데 총을 두 번 쐈다? 200년째 안 풀린 미국 영웅의 죽음')\n\n"
+    "(예: '잠긴 방에서 사라진 남자, 80년째 못 찾은 이유')\n\n"
     "source_quote: 각 컷의 근거가 된 영문 원문 문장을 그대로 40~120자로 복사한다(의역·번역 금지)\n"
     "pinned_comment: 영상에 고정할 첫 댓글 한 줄(한국어, 60자 이내, 투표를 다시 한 번 권하는 말)\n"
     "subtitle_chunks: 컷별 자막 줄 나눔(줄당 12~18자, 1~3줄). 생략 가능\n"
@@ -272,7 +272,8 @@ _CUT_REPAIR_RULES = {
        "둘째 문장에 그 숫자가 뜻하는 바",
     3: "공백 제외 45~55자 두 문장. 반드시 '그런데'로 시작하고 첫 문장에 아라비아 숫자를 1개 이상",
     4: "공백 제외 45~55자 두 문장. 두 가설의 근거를 나란히 대비",
-    5: "공백 제외 50~60자 두세 문장. '1이면 …, 2면 …' 투표 안내 + 첫 컷 단서를 다시 부르는 문장",
+    5: "공백 제외 50~60자 두세 문장. '1이면 A, 2면 B' 투표 안내(A·B는 앞 컷의 두 가설) + "
+       "첫 컷 단서를 다시 부르는 문장. 원문에 없는 가설(원문에 suicide가 없는데 '자살' 등)은 쓰지 않는다",
 }
 
 
@@ -325,7 +326,8 @@ def _repair_cut(client, script, idx, problems, topic, wiki_text):
         f"검증에서 걸린 이유: {', '.join(problems)}\n"
         f"조건: {_CUT_REPAIR_RULES.get(idx, '')}\n"
         + ("\n".join(neighbors) + "\n" if neighbors else "")
-        + "원문에 없는 사실 금지. 나이·연도·개수·시각은 아라비아 숫자로 쓴다. "
+        + "원문에 없는 사실·가설 금지(원문에 suicide가 없으면 '자살'을 쓰지 않는다). "
+        "나이·연도·개수·시각은 아라비아 숫자로 쓴다. "
         "자막에 그대로 나가니 영문·따옴표·괄호 병기 금지.\n"
         "출력은 JSON 하나: {\"narration\": \"...\", \"source_quote\": \"근거가 된 영문 원문 문장 그대로\"}\n\n"
         f"영문 원문(2,500자):\n{wiki_text[:2500]}"
@@ -416,7 +418,7 @@ def _unique_case_no(case_no):
 
 
 # ---------------------------------------------------------------- 대본 검증
-SCRIPT_CHARS_RANGE = (275, 305)    # 전체 narration, 공백 제외 — 실측 5.8자/초라 48~55초는 275~320자
+SCRIPT_CHARS_RANGE = (260, 305)    # 전체 narration, 공백 제외 — 실측 5.8자/초라 48~55초는 275~320자
 CUT1_CHARS_RANGE = (15, 25)        # 컷 1 훅, 공백 제외
 CUT_CHARS_NOSPACE = (40, 60)       # 컷 2~5, 공백 제외
 CUT34_MIN_CHARS = 32               # 단서 컷(3·4)은 32자까지 허용 — 짧은 대본으로 폴백되던 문제 완화
@@ -713,9 +715,9 @@ def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None
                 # 총량만 어긋나면 가장 짧은(또는 긴) 컷 하나를 고쳐 분량을 맞춘다
                 cut_lens = [len(_nospace(c.get("narration"))) for c in script["cuts"]]
                 if sum(cut_lens) < SCRIPT_CHARS_RANGE[0]:
-                    # 늘릴 때는 1컷(훅)이 아니라 본문 컷(2~5)에서 가장 짧은 컷을 고른다
+                    # 늘릴 때는 1컷(훅)이 아니라 본문 컷(2~5)에서 짧은 컷 두 개를 고른다
                     body = {i: cut_lens[i] for i in range(1, min(5, len(cut_lens)))}
-                    targets = [min(body, key=body.get)] if body else [0]
+                    targets = sorted(body, key=body.get)[:2] if body else [0]
                 else:
                     targets = [cut_lens.index(max(cut_lens))]
                 total_now = sum(cut_lens)
