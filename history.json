@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:13:50+09:00",
+  "updated_at": "2026-12-04T15:19:34+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -95,6 +95,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Nozomi_Momoi",
       "source": "wikipedia",
       "used_at": "2026-12-04T15:13:50+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "조지프 윌슨",
+      "source_title": "Joseph Wilson",
+      "source_url": "https://en.wikipedia.org/wiki/Lintz_Green_railway_station",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T15:19:34+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
