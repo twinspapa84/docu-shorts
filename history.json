@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T14:20:50+09:00",
+  "updated_at": "2026-12-04T14:26:33+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -55,6 +55,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Alexander_Alekhine",
       "source": "wikipedia",
       "used_at": "2026-12-04T14:20:50+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "볼프강 아마데우스 모차르트",
+      "source_title": "Wolfgang Amadeus Mozart",
+      "source_url": "https://en.wikipedia.org/wiki/Death_of_Wolfgang_Amadeus_Mozart",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T14:26:33+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
