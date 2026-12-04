@@ -410,7 +410,7 @@ _EVENT_WORDS = re.compile(
 def _has_vote(text):
     """컷 6에 '1이면 / 2면 남겨 주세요' 같은 숫자 투표 안내가 있는지."""
     text = text or ""
-    if not re.search(r"남겨|댓글|투표|골라|답해|알려\s*주", text):
+    if not re.search(r"남겨|댓글|투표|골라|답해|알려\s*주|무엇이|어느\s*쪽|선택", text):
         return False
     return "1" in text and "2" in text
 
@@ -438,7 +438,7 @@ def _unique_case_no(case_no):
 
 
 # ---------------------------------------------------------------- 대본 검증
-SCRIPT_CHARS_RANGE = (260, 305)    # 전체 narration, 공백 제외 — 실측 5.8자/초라 48~55초는 275~320자
+SCRIPT_CHARS_RANGE = (245, 305)    # 전체 narration, 공백 제외 — 실측 5.8자/초라 48~55초는 275~320자
 CUT1_CHARS_RANGE = (15, 25)        # 컷 1 훅, 공백 제외
 CUT_CHARS_NOSPACE = (40, 60)       # 컷 2~5, 공백 제외
 CUT34_MIN_CHARS = 32               # 단서 컷(3·4)은 32자까지 허용 — 짧은 대본으로 폴백되던 문제 완화
@@ -531,7 +531,8 @@ def _issues(script, wiki_text=None):
             issues.append((i, f"{i + 1}컷이 추상적 형용사만 씀"))
     # 자막에 영문이 섞이면 안 된다 ('A와 B', 'contemporaries' 같은 누출)
     for i, cut in enumerate(cuts):
-        if re.search(r"[A-Za-z]", cut.get("narration") or ""):
+        text = re.sub(r"\d+(?:\.\d+)?\s*(?:km|m|cm|mm|kg|g|mi|ft|%)\b", " ", cut.get("narration") or "")
+        if re.search(r"[A-Za-z]", text):
             issues.append((i, f"{i + 1}컷 자막에 영문이 섞임"))
     # 번역투·논문체 문장은 사람 말로 다시 쓴다
     for i, cut in enumerate(cuts):
