@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:46:09+09:00",
+  "updated_at": "2026-12-04T15:51:21+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -143,6 +143,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Richard_H._Barter",
       "source": "wikipedia",
       "used_at": "2026-12-04T15:46:09+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Dyatlov Pass incident",
+      "source_title": "Dyatlov Pass incident",
+      "source_url": "https://en.wikipedia.org/wiki/Dyatlov_Pass_incident",
+      "source": "manual",
+      "used_at": "2026-12-04T15:51:21+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
