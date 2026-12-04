@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T23:17:10+09:00",
+  "updated_at": "2026-12-04T23:28:18+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -183,6 +183,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Phantom_of_Heilbronn",
       "source": "manual",
       "used_at": "2026-12-04T23:17:10+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Phantom of Heilbronn",
+      "source_title": "Phantom of Heilbronn",
+      "source_url": "https://en.wikipedia.org/wiki/Phantom_of_Heilbronn",
+      "source": "manual",
+      "used_at": "2026-12-04T23:28:18+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
