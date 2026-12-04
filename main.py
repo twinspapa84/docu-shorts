@@ -176,6 +176,10 @@ def find_korean_font():
     )
 
 
+# 대본·취재 모델 — gpt-4o-mini 는 문장 충실도가 흔들려서 기본은 gpt-4o.
+# 비용을 줄이려면 워크플로 env 에 DOCU_SCRIPT_MODEL=gpt-4o-mini 를 넣으면 된다.
+SCRIPT_MODEL = os.environ.get("DOCU_SCRIPT_MODEL", "gpt-4o")
+
 # ---------------------------------------------------------------- 대본
 #  사용자가 클로드와 맞춘 최종 시스템 프롬프트 — 6컷 역할 고정, 원문에 있는 사실만,
 #  세 가지 자동 검증(분량·단서·원문 대조)을 통과해야 업로드로 넘어간다.
@@ -287,7 +291,7 @@ def _extract_facts(client, topic, wiki_text):
     prompt = FACT_PROMPT.format(topic=topic, wiki_text=wiki_text[:2500])
     try:
         resp = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=SCRIPT_MODEL,
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
             temperature=0.3,
@@ -347,7 +351,7 @@ def _repair_cut(client, script, idx, problems, topic, wiki_text):
     )
     try:
         resp = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=SCRIPT_MODEL,
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
             temperature=0.4,
@@ -664,7 +668,7 @@ class ScriptValidationError(RuntimeError):
 def _chat_json(client, messages, temperature=0.7):
     """chat completion → dict (JSON 파싱 실패면 None)."""
     resp = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=SCRIPT_MODEL,
         messages=messages,
         response_format={"type": "json_object"},
         temperature=temperature,
