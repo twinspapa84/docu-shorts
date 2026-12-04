@@ -251,15 +251,18 @@ FACT_PROMPT = (
     "0) 재료는 반드시 '사건'에 관한 것이어야 한다 — 죽음·실종·시신 발견·수사·재판·의문점. "
     "출생 연도·이민·부모·형제·결혼·경력 같은 배경 정보는 재료가 아니다.\n\n"
     "1) contradiction: 이 사건에서 서로 어긋나는 두 사실 한 쌍을 한국어 한 문장으로, 공백 제외 22자 이내. "
-    "숫자·증언·물증이 서로 부딪히는 지점이어야 한다('총상은 1개인데 탄피는 3개였다' 같은 형태). "
+    "숫자·증언·물증이 서로 부딪히는 지점이어야 한다. "
     "규모·명성 소개('300명을 죽였다', '세계를 놀라게 했다')는 모순이 아니다. "
-    "원문에 그런 모순이 없으면 null\n\n"
+    "원문에 그런 모순이 없으면 null. 지어내면 안 된다 — 아래 contradiction_quote로 근거를 대야 한다\n"
+    "   contradiction_quote: 그 모순의 근거가 된 영문 원문 문장을 그대로 복사(의역 금지). "
+    "근거 문장을 그대로 댈 수 없으면 contradiction은 null\n\n"
     "2) clues: 사건과 수사에 나온 구체적 숫자 3~4개(사망·실종 날짜, 당시 나이, 총상·탄피 개수, 시각, 거리, 금액). "
     "출생 연도·이민 연도·가족 생일은 쓰지 않는다. 각 항목은 "
     "{{\"number\": \"1946\" 같은 아라비아 숫자, \"fact\": \"그 숫자가 무엇을 뜻하는지 한국어 한 문장(35자 이내)\"}}\n\n"
     "3) quotes: clues 각각의 근거가 된 영문 원문 문장을 그대로 복사한 배열(의역 금지)\n\n"
     "출력은 JSON 하나:\n"
-    "{{\"contradiction\": \"...\" 또는 null, \"clues\": [{{\"number\": \"...\", \"fact\": \"...\"}}], \"quotes\": [\"...\"]}}\n\n"
+    "{{\"contradiction\": \"...\" 또는 null, \"contradiction_quote\": \"원문 문장 그대로\", "
+    "\"clues\": [{{\"number\": \"...\", \"fact\": \"...\"}}], \"quotes\": [\"...\"]}}\n\n"
     "영문 원문(2,500자):\n{wiki_text}"
 )
 
@@ -293,7 +296,16 @@ def _extract_facts(client, topic, wiki_text):
     except Exception as exc:                      # 취재 실패는 치명적이지 않다
         print(f"  [warn] 취재 재료 추출 실패: {exc}")
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    # 근거 문장(contradiction_quote)이 원문에 실제로 없으면 그 모순은 지어낸 것이다
+    contradiction = str(data.get("contradiction") or "").strip()
+    quote = str(data.get("contradiction_quote") or "").strip()
+    if contradiction and contradiction.lower() not in ("null", "none"):
+        if not quote or not _quote_in_wiki(quote, wiki_text):
+            print("  [취재] 모순의 근거 문장이 원문에 없어 1컷 모순을 버립니다")
+            data["contradiction"] = None
+    return data
 
 
 def _fact_block(facts):
