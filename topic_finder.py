@@ -650,6 +650,33 @@ def attach_source_detail(candidate, allow_network=True, log=print):
     return detail.strip()
 
 
+def topic_info_for(title, allow_network=True, log=print):
+    """직접 지정한 소재의 위키 본문까지 붙여 돌려준다 (수동 지정 실행용).
+
+    본문을 못 받으면 빈 문자열을 돌려준다 — 원문 없이 대본을 쓰면 사실을 지어내기 때문이다.
+    """
+    title = str(title or "").strip()
+    if not title:
+        return {}
+    url = "https://en.wikipedia.org/wiki/" + requests.utils.quote(title.replace(" ", "_"), safe="")
+    candidate = {
+        "topic": title,
+        "source_title": title,
+        "source_url": url,
+        "summary": "",
+        "source": "manual",
+    }
+    detail = attach_source_detail(candidate, allow_network=allow_network, log=log)
+    info = dict(candidate, picked_at=_now_kst())
+    if detail:
+        info["source_detail"] = detail
+        info["wiki_text_2500"] = detail[:2500]
+        log(f"  본문 발췌: {len(detail)}자")
+    else:
+        log("  [warn] 본문 발췌 없음 — 원문 없는 지정 소재입니다")
+    return info
+
+
 # 미스터리 다큐에 어울리는 표현 / 어울리지 않는 표현
 _MYSTERY_WORDS = re.compile(
     r"disappear|vanished|no trace|never found|unsolved|unexplained|unidentified|"

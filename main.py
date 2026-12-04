@@ -1682,8 +1682,20 @@ def main():
         auto_topic = True
     else:
         topic = args.topic
-        topic_info = {"topic": topic, "source_title": topic, "source_url": "",
-                      "summary": "", "source": "manual"}
+        topic_info = {}
+        try:
+            from topic_finder import topic_info_for
+            topic_info = topic_info_for(topic)
+        except Exception as exc:
+            print(f"  [warn] 지정 소재 본문 발췌 실패: {exc}")
+        if not topic_info:
+            topic_info = {"topic": topic, "source_title": topic, "source_url": "",
+                          "summary": "", "source": "manual"}
+        if not topic_info.get("wiki_text_2500"):
+            print("[error] 지정한 소재의 원문을 받지 못했습니다 — 원문 없이 대본을 쓰면 사실을 지어냅니다",
+                  file=sys.stderr)
+            print("        (영문 위키백과에 있는 제목으로 다시 지정하세요)", file=sys.stderr)
+            sys.exit(2)
 
     try:
         run_pipeline(
