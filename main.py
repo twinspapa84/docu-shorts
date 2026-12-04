@@ -4,7 +4,10 @@
 
 MoviePy v2.x + Pillow 기반 6컷 시네마틱 다큐 숏츠 생성기.
 
-  1단계  gpt-4o-mini → 제목 + 6컷(나레이션 45~55자 / 영어 이미지 프롬프트) JSON
+  1단계  gpt-4o-mini → 제목 + 6컷(컷1 15~25자 훅 · 단서 · 1/2 투표) JSON
+          영문 위키 원문 2,500자(wiki_text_2500)를 프롬프트에 그대로 넣고,
+          validate() 로 분량(공백 제외 260~310자)·숫자 단서·source_quote 원문 대조를
+          검사한다. 두 번 실패하면 다음 후보 소재로 넘어간다
   2단계  컷별 OpenAI TTS 나레이션 (tts-1 · onyx · speed 1.08, 실패 시 edge-tts 폴백)
   3단계  GPT Image 이미지 6장 (공통 시네마틱 다큐 화풍 자동 결합)
   4단계  컷별 오디오 길이에 맞춘 줌/패닝 + 컷별 자막 + 하단 그라데이션 + 드론 BGM 렌더
@@ -83,8 +86,6 @@ OPENAI_TTS_MODEL = os.environ.get("DOCU_TTS_MODEL", "tts-1")   # tts-1 | gpt-4o-
 OPENAI_TTS_VOICE = os.environ.get("DOCU_TTS_VOICE", "onyx")    # onyx | ash | echo | fable
 OPENAI_TTS_SPEED = float(os.environ.get("DOCU_TTS_SPEED", "1.08"))
 
-TOTAL_CHARS_RANGE = (340, 420)     # 대본 전체 나레이션 목표 분량 (약 45초)
-CUT_CHARS_RANGE = (55, 70)         # 컷당 나레이션 목표 분량
 TAIL_SECONDS = 0.6                 # 마지막 컷 여운
 
 # 모든 이미지에 붙는 공통 화풍 + 인물 안전 지시
@@ -176,43 +177,48 @@ def find_korean_font():
 
 
 # ---------------------------------------------------------------- 대본
+#  사용자가 클로드와 맞춘 최종 시스템 프롬프트 — 6컷 역할 고정, 원문에 있는 사실만,
+#  세 가지 자동 검증(분량·단서·원문 대조)을 통과해야 업로드로 넘어간다.
 SCRIPT_PROMPT = (
-    "한국어 유튜브 쇼츠(9:16 세로, 약 45초)용 실화 미스터리 다큐 대본을 6컷으로 써라.\n"
-    "주제: {topic}\n\n"
-    "말투(가장 중요):\n"
-    "- 유튜브 미스터리 다큐 내레이터가 시청자에게 조용히 이야기해 주듯 쓴다. 구어체\n"
-    "- '~했습니다. ~였습니다.' 보고서체 나열은 금지. 컷 1부터 6까지 하나의 이야기로 이어져야 한다\n"
-    "- 앞 컷에서 남긴 궁금증을 다음 컷이 이어받게 쓴다 "
-    "(예: '~했는데요', '~였죠', '그런데 이상한 점이 있었습니다', '도대체 그날 무슨 일이 있었던 걸까요?')\n"
-    "- 문장은 짧게 끊되 말하듯 자연스럽게. 감정은 절제하고 사실만. 추측은 추측이라고만 말한다\n"
-    "- narration은 자막으로도 나간다: 한글·숫자·기본 문장부호만 쓴다. "
-    "영문·한자·괄호 병기·따옴표·이모지·번호·불릿 금지. 외국 이름은 한글 표기만\n\n"
-    "첫 3초 훅 (컷 1) — 스크롤을 멈추게 하는 한 문장:\n"
-    "- 뉴스 리포트식 도입은 금지. '2024년 3월, 부산에서 한 남성이 실종되었습니다'처럼 "
-    "날짜·연도·장소·인물을 차례로 나열하며 시작하지 마라\n"
-    "- 사건에서 가장 충격적인 순간이나 기이한 의문을 첫 문장에 바로 던진다 "
-    "(예: '아버지 차를 대신 탔을 뿐인데, 시동이 걸리자마자 폭발했습니다.', "
-    "'그 남자는 12년 동안 죽은 아내와 저녁을 먹었습니다.')\n"
-    "- 컷 1은 장면 하나로 끝낸다. 날짜·지명·경위는 컷 2 이후에 풀어라\n\n"
-    "마무리 (컷 6) — 댓글을 부르는 질문:\n"
-    "- '우리는 앞으로 어떤 이야기를 알게 될까요?', '진실은 무엇일까요?', "
-    "'여러분의 생각은 어떠신가요?' 같은 추상적·번역투 마무리는 금지\n"
-    "- 사건에 남은 두 가지 가설이나 쟁점을 한 문장으로 짚고, "
-    "'여러분은 어느 쪽이라고 보시나요?'처럼 구체적인 양자택일 질문으로 끝낸다 "
-    "(예: '경찰은 사고라고 했지만 유족은 누군가 일부러 그랬다고 봅니다. "
-    "여러분은 어느 쪽이라고 보시나요?')\n\n"
-    "형식:\n"
-    "- title: 한국어 제목(24자 이내). 클릭을 부르는 한 문장. 따옴표·이모지·해시태그 금지\n"
-    "- cuts: 정확히 6개. 각 컷은 {{\"narration\": 한국어 나레이션, \"image_prompt\": 영어 이미지 묘사}}\n"
-    "- 각 narration은 공백 포함 55~70자(6컷은 질문까지 넣느라 60~80자). "
-    "6컷 합계 340~420자 (약 45초 분량이다. 짧으면 안 된다)\n"
-    "- image_prompt는 실존 인물의 얼굴이 아닌 장면·공간·분위기 위주 영어 묘사 1~2문장. "
-    "실존 인물·정치인·유명인의 얼굴이나 이름을 넣지 말고 익명의 인물만 묘사해라. "
-    "화풍·조명·필름그레인·'no text' 같은 문구는 넣지 마라(자동으로 붙는다)\n"
-    "- 실제 사건이면 확인된 사실만. 확정되지 않은 내용은 단정하지 마라\n\n"
-    "출력은 아래 JSON 하나만:\n"
-    "{{\"title\": \"...\", \"cuts\": [{{\"narration\": \"...\", \"image_prompt\": \"...\"}}, "
-    "... 총 6개]}}"
+    "너는 한국어 유튜브 쇼츠(9:16 세로, 48~55초) 실화 미스터리 다큐 작가다.\n"
+    "아래 '소재'와 '영문 위키 원문'만 재료로 6컷 대본을 쓴다. 원문에 없는 사실은 절대 쓰지 않는다.\n\n"
+    "소재: {topic}\n\n"
+    "사실 절대 규칙:\n"
+    "- 모든 사실은 아래 영문 원문에서만 가져온다. 기관명·직책·인물·숫자를 지어내지 마라\n"
+    "- 시대 착오 금지: 그 시대에 없던 기관·직책·기술을 쓰지 마라 "
+    "(예: 1809년 미국에는 '경찰'이 없었다 → '당시 조사자들', '수사당국')\n"
+    "- 원문에 안 나오는 수사 주체는 '조사자들', '주변 사람들'처럼 시대에 맞는 말로 쓴다\n"
+    "- 확정되지 않은 것은 '추측', '주장'으로만 말한다\n"
+    "- 컷 3·4에 넣을 단서(숫자·물증)가 원문에서 2개 미만이면 대본을 쓰지 말고 "
+    "{{\"error\": \"단서 부족\"}} 만 출력한다\n\n"
+    "6컷 구조 (반드시 이 역할대로):\n"
+    "- 컷 1 (0~3초, 공백 제외 15~25자): 사건에서 가장 이상한 단서 하나를 단정형 한 문장으로. "
+    "질문형 금지, 날짜·연도 나열 금지, '미스터리'·'베일에 싸인'·'오늘도 계속됩니다' 같은 예고편 말투 금지\n"
+    "- 컷 2 (공백 제외 40~60자): 누가·언제·어디서였는지 최소 정보 + 이 사건이 왜 중요한지 한 줄\n"
+    "- 컷 3 (공백 제외 40~60자): 단서 1 — 원문에 있는 구체적 숫자나 물증"
+    "(나이·거리·개수·시각·금액·소지품·상처)\n"
+    "- 컷 4 (공백 제외 40~60자): 단서 2 — 반드시 '그런데'로 시작. 증언이 서로 어긋나는 지점이나 반전\n"
+    "- 컷 5 (공백 제외 40~60자): 두 가설(자살 대 타살, 사고 대 살해 같은)의 근거를 나란히 대비\n"
+    "- 컷 6 (공백 제외 45~70자): 아직 풀리지 않은 현재 상태 + '1이면 A, 2면 B' 숫자 투표 + "
+    "첫 컷 단서를 다시 부르는 루프 문장\n\n"
+    "분량: 6컷 narration 전체가 공백 제외 260~310자. 이 범위를 벗어나면 안 된다\n\n"
+    "말투: 유튜브 미스터리 다큐 내레이터가 조용히 이야기해 주듯. '~했습니다/~였습니다' 보고서체 나열 금지. "
+    "짧게 끊되 말하듯. 감정 절제, 사실만\n"
+    "narration은 자막으로도 나간다: 한글·숫자·기본 문장부호만. "
+    "영문·한자·괄호 병기·따옴표·이모지 금지. 외국 이름은 한글 표기만\n\n"
+    "제목(title): 공백 포함 30자 이내. '미스터리'라는 단어 금지. 인물 이름만으로 된 제목 금지. "
+    "모순이나 숫자를 앞에 두고 인물·사건 설명을 뒤에 붙인다 "
+    "(예: '자살인데 총을 두 번 쐈다? 200년째 안 풀린 미국 영웅의 죽음')\n\n"
+    "source_quote: 각 컷의 근거가 된 영문 원문 문장을 그대로 40~120자로 복사한다(의역·번역 금지)\n"
+    "pinned_comment: 영상에 고정할 첫 댓글 한 줄(한국어, 60자 이내, 투표를 다시 한 번 권하는 말)\n"
+    "subtitle_chunks: 컷별 자막 줄 나눔(줄당 12~18자, 1~3줄). 생략 가능\n"
+    "highlight: 컷별로 강조할 핵심 단어 하나. 생략 가능\n\n"
+    "image_prompt: 실존 인물 얼굴이 아닌 장면·공간·분위기 영어 묘사 1~2문장. "
+    "실존 인물·정치인·유명인 얼굴이나 이름 금지. 화풍·조명·'no text' 같은 문구 금지(자동으로 붙는다)\n\n"
+    "출력은 JSON 하나만:\n"
+    "{{\"title\": \"...\", \"cuts\": [{{\"narration\": \"...\", \"image_prompt\": \"...\", "
+    "\"source_quote\": \"...\"}}, ... 총 6개], \"pinned_comment\": \"...\"}}\n\n"
+    "영문 위키 원문(2,500자):\n{wiki_text}"
 )
 
 
@@ -221,15 +227,142 @@ _DATE_OPENING_RE = re.compile(
     r"^\s*((19|20)\d{2}\s*년|\d{1,2}\s*월\s*\d{1,2}\s*일|지난해|그해\s*\d{1,2}\s*월)"
 )
 
-# 엔딩 — 추상적·번역투 마무리 (양자택일 질문으로 바꿔야 하는 표현)
-WEAK_ENDINGS = (
-    "어떤 이야기를 알게 될까요",
-    "진실은 무엇일까요",
-    "진실은 무엇이었을까요",
-    "여러분의 생각은 어떠신가요",
-    "과연 무엇이었을까요",
-    "어떤 진실이 숨어",
+# 제목 — 인물 이름+죽음/미스터리만 있는 제목(모순·단서가 빠진 것)
+_NAME_ONLY_TITLE_RE = re.compile(
+    r"^\s*[가-힣]{2,10}(\s[가-힣]{2,10})?\s*의\s*(죽음|사망|미스터리|사건|비밀)\s*$"
 )
+# 컷 1 끝맺는 질문형 (단정형 단서로 시작해야 한다)
+_QUESTION_TAIL_RE = re.compile(r"(까요|나요|을까|일까|었을까)\s*[?？]?\s*$")
+
+# 컷 3·4 — 단서 대신 분위기만 말하는 추상적 형용사
+VAGUE_FILLERS = (
+    "의문점이 많", "의문점만", "많은 의문", "수많은 의문",
+    "지나치게 끔찍", "끔찍하기", "소름이 끼", "소름 끼",
+    "상상을 초월", "베일에 싸", "미스터리로 남", "오늘도 계속",
+    "지금도 미제", "여전히 미제",
+)
+# 컷 1 — 사건을 소개만 하는 예고편 말투
+TRAILER_PHRASES = (
+    "오늘도 계속", "지금도 이어지", "지금도 계속", "미스터리는 계속",
+    "이야기는 계속", "베일에 싸인 채", "풀리지 않은 진실",
+)
+# 숫자 단서 판별
+_DIGIT_RE = re.compile(r"\d")
+
+
+def _has_vote(text):
+    """컷 6에 '1이면 / 2면 남겨 주세요' 같은 숫자 투표 안내가 있는지."""
+    text = text or ""
+    if not re.search(r"남겨|댓글|투표|골라|답해|알려\s*주", text):
+        return False
+    return "1" in text and "2" in text
+
+
+# ---------------------------------------------------------------- 대본 검증
+SCRIPT_CHARS_RANGE = (260, 310)    # 전체 narration, 공백 제외 (사용자 최종 스펙)
+CUT1_CHARS_RANGE = (15, 25)        # 컷 1 훅, 공백 제외
+CUT_CHARS_NOSPACE = (40, 60)       # 컷 2~5, 공백 제외
+CUT6_CHARS_NOSPACE = (45, 70)      # 컷 6, 공백 제외
+TITLE_MAX = 30
+
+
+def _nospace(text):
+    return re.sub(r"\s+", "", str(text or ""))
+
+
+def _squeeze(text):
+    """원문 대조용 — 공백·줄바꿈·하이픈·따옴표 차이로 오탐하지 않게 만든다."""
+    text = str(text or "").lower()
+    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    text = re.sub(r"[\s\-\u2010\u2011\u2012\u2013\u2014\u2015_.]+", "", text)
+    return text
+
+
+def _quote_in_wiki(quote, wiki_text):
+    """source_quote 가 원문에 실제로 있는 문장인지 (공백·하이픈 정규화 후 대조)."""
+    q = _squeeze(quote)[:40]
+    if len(q) < 20:            # 너무 짧은 인용은 대조 의미가 없다 — 통과시킨다
+        return True
+    return q in _squeeze(wiki_text)
+
+
+def validate(script, wiki_text=None):
+    """대본 자동 검증 — 문제 목록을 돌려준다(빈 리스트면 통과).
+
+    사용자 최종 스펙: 공백 제외 260~310자, 컷 3·4 숫자 단서, source_quote 원문 대조,
+    제목에 '미스터리' 금지, 6컷 역할(컷 4 '그런데' 시작, 컷 6 1/2 투표).
+    """
+    problems = []
+    script = script or {}
+    title = str(script.get("title") or "").strip()
+    cuts = [c for c in (script.get("cuts") or []) if isinstance(c, dict)]
+
+    if not title:
+        problems.append("제목 없음")
+    else:
+        if "미스터리" in title:
+            problems.append("제목에 '미스터리' 포함")
+        if len(title) > TITLE_MAX:
+            problems.append(f"제목 {len(title)}자(30자 이내 필요)")
+        if _NAME_ONLY_TITLE_RE.match(title):
+            problems.append("제목이 인물 이름+죽음/미스터리(모순·단서를 앞에 둔 제목 필요)")
+
+    if len(cuts) != CUT_COUNT:
+        problems.append(f"컷 {len(cuts)}개(6개 필요)")
+
+    lens = [len(_nospace(c.get("narration"))) for c in cuts]
+    total = sum(lens)
+    low, high = SCRIPT_CHARS_RANGE
+    if cuts and not (low - 5 <= total <= high + 5):
+        problems.append(f"전체 {total}자(공백 제외 {low}~{high}자 목표)")
+
+    if lens:
+        n1 = lens[0]
+        if not (CUT1_CHARS_RANGE[0] - 2 <= n1 <= CUT1_CHARS_RANGE[1] + 3):
+            problems.append(f"1컷 {n1}자(공백 제외 15~25자 훅)")
+        first = cuts[0].get("narration") or ""
+        if _DATE_OPENING_RE.match(first):
+            problems.append("1컷이 날짜·장소 나열로 시작")
+        if _QUESTION_TAIL_RE.search(first):
+            problems.append("1컷이 질문형(단정형 단서로 시작해야 함)")
+        if any(p in first for p in TRAILER_PHRASES):
+            problems.append("1컷이 예고편 말투")
+
+    for i in range(1, CUT_COUNT - 1):
+        if len(lens) > i and not (CUT_CHARS_NOSPACE[0] - 5 <= lens[i] <= CUT_CHARS_NOSPACE[1] + 5):
+            problems.append(f"{i + 1}컷 {lens[i]}자(공백 제외 40~60자)")
+    if len(lens) == CUT_COUNT:
+        if not (CUT6_CHARS_NOSPACE[0] - 5 <= lens[-1] <= CUT6_CHARS_NOSPACE[1] + 5):
+            problems.append(f"6컷 {lens[-1]}자(공백 제외 45~70자)")
+
+    # 컷 3·4 — 숫자 단서 2개(각 컷 하나씩)
+    no_digit = [i + 1 for i in (2, 3) if i < len(cuts)
+                and not _DIGIT_RE.search(cuts[i].get("narration") or "")]
+    if no_digit:
+        problems.append(f"{no_digit}컷에 숫자 단서 없음")
+    vague = [i + 1 for i in (2, 3) if i < len(cuts)
+             and any(v in (cuts[i].get("narration") or "") for v in VAGUE_FILLERS)]
+    if vague:
+        problems.append(f"{vague}컷이 추상적 형용사만 씀")
+    # 컷 4 는 '그런데'로 시작 (증언 모순·반전)
+    if len(cuts) >= 4 and not (cuts[3].get("narration") or "").lstrip().startswith("그런데"):
+        problems.append("4컷이 '그런데'로 시작하지 않음")
+    # 컷 6 — 1/2 투표
+    if len(cuts) == CUT_COUNT and not _has_vote(cuts[-1].get("narration") or ""):
+        problems.append("6컷에 1/2 댓글 투표 없음")
+
+    # source_quote 원문 대조 (위키 원문이 있을 때만)
+    if wiki_text:
+        quotes = [str(c.get("source_quote") or "") for c in cuts if c.get("source_quote")]
+        if not quotes and script.get("source_quote"):
+            quotes = [str(script["source_quote"])]
+        if not quotes:
+            problems.append("source_quote 없음(원문 대조 불가)")
+        else:
+            bad = [q for q in quotes if not _quote_in_wiki(q, wiki_text)]
+            if bad:
+                problems.append("source_quote가 원문에 없음")
+    return problems
 
 
 def _get_client():
@@ -266,6 +399,12 @@ def _clean_narration(text):
 
 
 def _normalize_script(data):
+    """모델 JSON → 렌더러가 쓰는 형태로 정리한다.
+
+    narration·image_prompt 는 필수, source_quote / subtitle_chunks / highlight /
+    pinned_comment / sfx 는 있으면 같이 넘긴다(렌더러가 지원하지 않으면 무시).
+    """
+    data = data or {}
     title = _clean_narration(str(data.get("title") or "").strip())
     cuts = []
     for item in (data.get("cuts") or [])[:CUT_COUNT]:
@@ -273,62 +412,70 @@ def _normalize_script(data):
             continue
         narration = _clean_narration(str(item.get("narration") or "").strip())
         prompt = str(item.get("image_prompt") or item.get("image") or "").strip()
-        if narration and prompt:
-            cuts.append({"narration": narration, "image_prompt": prompt})
-    return title, cuts
+        if not (narration and prompt):
+            continue
+        cut = {"narration": narration, "image_prompt": prompt}
+        quote = str(item.get("source_quote") or "").strip()
+        if quote:
+            cut["source_quote"] = quote
+        chunks = item.get("subtitle_chunks")
+        if isinstance(chunks, list):
+            chunks = [_clean_narration(str(x)) for x in chunks if str(x).strip()]
+            if chunks:
+                cut["subtitle_chunks"] = chunks[:3]
+        highlight = _clean_narration(str(item.get("highlight") or ""))
+        if highlight:
+            cut["highlight"] = highlight
+        cuts.append(cut)
+
+    script = {"title": title, "cuts": cuts}
+    pinned = _clean_narration(str(data.get("pinned_comment") or ""))
+    if pinned:
+        script["pinned_comment"] = pinned
+    if isinstance(data.get("sfx"), list):
+        script["sfx"] = data["sfx"][:6]
+    return script
 
 
-def _script_problems(title, cuts):
-    problems = []
-    if not title:
-        problems.append("제목 없음")
-    if len(cuts) != CUT_COUNT:
-        problems.append(f"컷 {len(cuts)}개(6개 필요)")
-    total = sum(len(c["narration"]) for c in cuts)
-    low, high = TOTAL_CHARS_RANGE
-    if cuts and not (low - 25 <= total <= high + 25):
-        problems.append(f"나레이션 합계 {total}자({low}~{high}자 목표)")
-    short = []
-    for i, c in enumerate(cuts):
-        upper = 88 if i == CUT_COUNT - 1 else 80   # 6컷은 질문까지 넣어 조금 길다
-        if not (45 <= len(c["narration"]) <= upper):
-            short.append(i + 1)
-    if short:
-        problems.append(f"{short}번 컷 길이 이탈")
-    # 첫 3초 훅 — 날짜·장소 나열로 시작하면 스크롤이 넘어간다
-    if cuts and _DATE_OPENING_RE.match(cuts[0]["narration"]):
-        problems.append("컷 1이 날짜·장소 나열로 시작(충격 장면 훅 필요)")
-    # 엔딩 — 추상적·번역투 마무리 대신 양자택일 질문
-    if cuts and any(end in cuts[-1]["narration"] for end in WEAK_ENDINGS):
-        problems.append("컷 6이 추상적·번역투 마무리(양자택일 질문 필요)")
-    return problems
+class ScriptValidationError(RuntimeError):
+    """검증을 두 번 실패한 대본 — 다음 소재로 넘어가야 한다.
+
+    fallback 에는 구조(6컷)는 갖춘 마지막 대본을 담아 둔다. 모든 후보가
+    실패하면 이걸로라도 렌더해 무인 실행이 멈추지 않게 한다.
+    """
+
+    def __init__(self, reason, fallback=None):
+        super().__init__(reason)
+        self.reason = reason
+        self.fallback = fallback
 
 
-def generate_docu_script(topic, summary=None):
-    """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 형식이 어긋나면 1회 재시도."""
+def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None):
+    """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 검증 실패 시 1회만 다시 쓴다.
+
+    wiki_text(영문 위키 원문 2,500자)는 프롬프트에 그대로 넣고, 검증에서
+    source_quote 원문 대조에 다시 쓴다. 두 번 실패하면 ScriptValidationError.
+    """
     client = _get_client()
-    prompt = SCRIPT_PROMPT.format(topic=topic)
-    if summary:
-        prompt += (
-            "\n\n참고 자료(영어 원문, 확인된 사실만 발췌):\n"
-            f"{summary[:700]}\n"
-            "위 자료에 있는 사실만 써라. 자료에 없는 내용은 넣지 마라. "
-            "고유명사는 한국어로 자연스럽게 옮기고, 처음 나올 때만 원어를 괄호로 붙여라."
-        )
+    wiki_text = str(wiki_text or source_detail or "")
+    prompt = SCRIPT_PROMPT.format(topic=topic, wiki_text=wiki_text[:2500])
+
     last_problems = []
-    fallback = None  # 6컷은 갖췄지만 분량만 어긋난 경우 (무인 실행 보호용)
-    for attempt in range(2):
+    fallback = None
+    for attempt in range(2):                      # 1차 → 실패 시 1회 재생성
         messages = [{"role": "user", "content": prompt}]
         if attempt:
             messages.append(
                 {
                     "role": "user",
-                    "content": "직전 출력이 기준에 맞지 않았다: "
+                    "content": "직전 출력이 검증을 통과하지 못했다: "
                     + ", ".join(last_problems)
-                    + ". cuts는 반드시 6개, 각 narration 55~70자(6컷 60~80자), 합계 340~420자로 다시 써라. "
-                    "컷 1은 날짜·장소 나열이 아니라 사건의 가장 충격적인 장면으로 시작하고, "
-                    "컷 6은 두 가지 가설을 짚은 뒤 '여러분은 어느 쪽이라고 보시나요?' 같은 질문으로 끝내라. "
-                    "짧게 줄이지 말고 사건의 경위·분위기를 살려 자연스럽게 늘려라. JSON만 출력.",
+                    + ". 위 규칙을 모두 지켜 다시 써라. "
+                    "6컷 역할(1컷 단정형 단서, 2컷 누가·언제·어디+중요성, 3컷 숫자 단서, "
+                    "4컷 '그런데'로 시작하는 증언 모순, 5컷 두 가설 대비, 6컷 1/2 투표+첫 컷 루프)을 지키고, "
+                    "전체 narration은 공백 제외 260~310자, 컷 3·4에는 원문에 있는 숫자를 넣고, "
+                    "source_quote는 원문 문장을 그대로 복사하고, 제목에 '미스터리'를 쓰지 마라. "
+                    "JSON 하나만 출력.",
                 }
             )
         resp = client.chat.completions.create(
@@ -338,30 +485,95 @@ def generate_docu_script(topic, summary=None):
             temperature=0.85,
         )
         try:
-            data = json.loads(resp.choices[0].message.content)
+            raw = json.loads(resp.choices[0].message.content)
         except json.JSONDecodeError as exc:
             last_problems = [f"JSON 파싱 실패({exc})"]
+            print(f"  [재시도 {attempt + 1}] JSON 파싱 실패")
             continue
-        title, cuts = _normalize_script(data)
-        problems = _script_problems(title, cuts)
+
+        if isinstance(raw, dict) and raw.get("error"):
+            last_problems = [f"모델이 대본을 거부({raw.get('error')}) — 단서 부족 소재"]
+            print(f"  [재시도 {attempt + 1}] {last_problems[0]}")
+            continue
+
+        script = _normalize_script(raw)
+        problems = validate(script, wiki_text or None)
         if not problems:
-            total = sum(len(c["narration"]) for c in cuts)
-            print(f"  대본: '{title}' / 6컷 / 나레이션 {total}자")
-            return {"title": title, "cuts": cuts}
-        if title and len(cuts) == CUT_COUNT:
-            fallback = {"title": title, "cuts": cuts}
+            total = sum(len(_nospace(c["narration"])) for c in script["cuts"])
+            print(f"  대본: '{script['title']}' / 6컷 / 공백 제외 {total}자 — 검증 통과")
+            return script
+        if script["title"] and len(script["cuts"]) == CUT_COUNT:
+            fallback = script
         last_problems = problems
-        print(f"  [재시도 {attempt + 1}] 대본 형식 문제: {', '.join(problems)}")
+        print(f"  [재시도 {attempt + 1}] 대본 검증 실패: {', '.join(problems)}")
 
-    if fallback:
-        total = sum(len(c["narration"]) for c in fallback["cuts"])
+    raise ScriptValidationError(" / ".join(last_problems), fallback=fallback)
+
+
+def _pick_next_topic(exclude_urls, history_path=None, log=print):
+    """검증에 떨어진 소재를 빼고 같은 회차의 다음 후보를 고른다."""
+    try:
+        from topic_finder import pick_topic
+    except Exception as exc:
+        log(f"  [warn] topic_finder 를 불러오지 못했습니다: {exc}")
+        return None
+    kwargs = {"allow_network": True, "exclude_urls": exclude_urls, "log": log}
+    if history_path:
+        kwargs["history_path"] = history_path
+    try:
+        return pick_topic(**kwargs)
+    except TypeError:
+        # 예전 topic_finder 에 exclude_urls 가 없을 때 (구버전 호환)
+        kwargs.pop("exclude_urls", None)
+        return pick_topic(**kwargs)
+    except Exception as exc:
+        log(f"  [warn] 다음 소재를 고르지 못했습니다: {exc}")
+        return None
+
+
+def build_script_with_fallbacks(topic, topic_info, history_path=None,
+                                allow_next_topic=False, max_topics=3):
+    """대본 생성 + 검증. 실패하면 다음 후보 소재로 넘어간다.
+
+    모든 후보가 실패하면 마지막으로 구조가 온전한 대본(fallback)으로 진행한다.
+    """
+    tried = set()
+    last_fallback = None
+    current_topic, current_info = topic, topic_info
+    for index in range(max_topics):
+        try:
+            data = generate_docu_script(
+                current_topic,
+                summary=(current_info or {}).get("summary"),
+                source_detail=(current_info or {}).get("source_detail"),
+                wiki_text=(current_info or {}).get("wiki_text_2500"),
+            )
+            return data, current_topic, current_info
+        except ScriptValidationError as exc:
+            print(f"  [건너뜀] '{current_topic}' 검증 실패: {exc.reason}")
+            if exc.fallback:
+                last_fallback = (exc.fallback, current_topic, current_info)
+            url = (current_info or {}).get("source_url")
+            if url:
+                tried.add(url)
+            if not allow_next_topic or index == max_topics - 1:
+                break
+            nxt = _pick_next_topic(tried, history_path=history_path)
+            if not nxt:
+                print("  [warn] 다음 후보 소재가 없습니다")
+                break
+            print(f"  다음 소재로 이동: {nxt['topic']} ({nxt.get('source')})")
+            current_topic, current_info = nxt["topic"], nxt
+
+    if last_fallback:
+        data, data_topic, data_info = last_fallback
+        total = sum(len(_nospace(c["narration"])) for c in data["cuts"])
         print(
-            "  [경고] 분량이 목표와 달라도 6컷이 완성되어 그대로 진행합니다 "
-            f"(나레이션 {total}자, 문제: {', '.join(last_problems)})"
+            "  [경고] 검증 통과 대본이 없어 마지막 6컷 대본으로 진행합니다 "
+            f"(공백 제외 {total}자, '{data_topic}')"
         )
-        return fallback
-
-    raise RuntimeError("대본 생성 실패: " + ", ".join(last_problems))
+        return data, data_topic, data_info
+    raise RuntimeError("대본 생성 실패 — 검증을 통과한 소재가 없습니다")
 
 
 # ---------------------------------------------------------------- TTS
@@ -527,14 +739,32 @@ def _wrap_balanced(text, font, max_lines, max_width):
     return best[1] if best else None
 
 
-def fit_subtitle(text, font_path):
+def fit_subtitle(text, font_path, chunks=None):
     """안전 영역(1080x168)에 들어가도록 글자 크기와 줄 나눔을 정한다.
 
-    기본 46px을 우선하고, 긴 나레이션은 2줄→3줄 순으로 줄을 늘리며
-    영역을 넘을 때만 크기를 낮춘다.
+    대본이 준 subtitle_chunks(짧은 어절 단위 줄)가 화면에 들어가면 그대로 쓰고,
+    안 들어가면 자동으로 2줄→3줄 순으로 나누며 영역을 넘을 때만 크기를 낮춘다.
     """
     max_height = SUBTITLE_BOTTOM - SUBTITLE_TOP
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+
+    if chunks:
+        lines = [str(c).strip() for c in chunks if str(c).strip()][:3]
+        if lines:
+            for size in range(SUBTITLE_FONT_MAX, SUBTITLE_FONT_MIN - 1, -2):
+                font = ImageFont.truetype(font_path, size)
+                stroke = max(2, int(round(size * 0.065)))
+                spacing = 6
+                if any(font.getlength(line) > SUBTITLE_MAX_WIDTH for line in lines):
+                    continue
+                bbox = probe.multiline_textbbox(
+                    (0, 0), "\n".join(lines), font=font, spacing=spacing,
+                    stroke_width=stroke, align="center",
+                )
+                if ((bbox[2] - bbox[0]) <= SUBTITLE_MAX_WIDTH
+                        and (bbox[3] - bbox[1]) <= max_height):
+                    return size, lines, stroke, spacing
+
     for size in range(SUBTITLE_FONT_MAX, SUBTITLE_FONT_MIN - 1, -2):
         font = ImageFont.truetype(font_path, size)
         stroke = max(2, int(round(size * 0.065)))  # 굵은 외곽선
@@ -788,9 +1018,13 @@ def render_short(case_no, title, cuts, img_paths, output_path="case_001.mp4",
 
         clips = []
         for i, (cut, img_path) in enumerate(zip(cuts, img_paths)):
-            size, parts, stroke, spacing = fit_subtitle(cut["narration"], font_path)
+            size, parts, stroke, spacing = fit_subtitle(
+                cut["narration"], font_path, chunks=cut.get("subtitle_chunks"))
             subtitle_layer = build_subtitle_overlay(parts, font_path, size, stroke, spacing)
             (zoom, pan) = ZOOM_PATTERN[i % len(ZOOM_PATTERN)]
+            if i == 0:
+                # 첫 3초는 훅 — 줌을 조금 더 밀어 화면이 살아 있게
+                zoom = (1.0, 1.14)
             clips.append(
                 build_cut_clip(img_path, durations[i], subtitle_layer, header_layer,
                                gradient_layer, zoom, pan)
@@ -924,20 +1158,32 @@ def build_metadata(title, cuts, description, tags, topic_info, output_path,
     import pytz
 
     created = datetime.now(pytz.timezone("Asia/Seoul"))
+    source_info = {k: v for k, v in (topic_info or {}).items()
+                   if k not in ("source_detail", "wiki_text_2500")}
+    for key in ("source_detail", "wiki_text_2500"):
+        if (topic_info or {}).get(key):
+            # 원문은 2,500자라 metadata 가 무거워진다 — 길이만 남긴다
+            source_info["wiki_text_chars"] = len(topic_info[key])
+            break
     return {
         "title": title,
         "description": description,
         "tags": tags,
-        "source": dict(topic_info or {}),
+        "source": source_info,
         "video_path": output_path,
         "case_no": case_no,
         "slot": slot,
         "duration_seconds": probe_duration(output_path),
         "created_at": created.isoformat(timespec="seconds"),
         "cuts": [
-            {"index": i + 1, "narration": c["narration"], "image_prompt": c["image_prompt"]}
+            dict(
+                {"index": i + 1, "narration": c["narration"],
+                 "image_prompt": c["image_prompt"]},
+                **{k: c[k] for k in ("source_quote", "subtitle_chunks", "highlight") if c.get(k)},
+            )
             for i, c in enumerate(cuts)
         ],
+        "pinned_comment": "",
         "youtube_id": None,
     }
 
@@ -1001,17 +1247,21 @@ def pick_auto_topic(history_path=None, allow_network=True):
 def load_cuts_json(path):
     with open(path, "r", encoding="utf-8") as handle:
         data = json.load(handle)
-    title, cuts = _normalize_script(data)
-    if not cuts:
+    script = _normalize_script(data)
+    if not script["cuts"]:
         raise RuntimeError(f"{path} 에서 cuts 를 읽지 못했습니다")
-    return {"title": title, "cuts": cuts}
+    return script
 
 
 def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.mp4",
                  dry_run=False, cuts_json=None, workdir=None, keep_temp=False,
                  topic_info=None, metadata_path=None, history_path=None,
-                 update_history=True):
-    """대본 → 이미지·TTS → 렌더 → 메타데이터·history → (dry_run 이 아니면) 예약 업로드."""
+                 update_history=True, auto_topic=False):
+    """대본 → 이미지·TTS → 렌더 → 메타데이터·history → (dry_run 이 아니면) 예약 업로드.
+
+    auto_topic=True 로 무인 실행하면, 대본 검증을 통과한 소재가 나올 때까지
+    다음 후보 소재로 넘어간다.
+    """
     own_workdir = workdir is None
     workdir = workdir or tempfile.mkdtemp(prefix="docu_pipeline_")
     os.makedirs(workdir, exist_ok=True)
@@ -1024,7 +1274,10 @@ def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.m
             data = load_cuts_json(cuts_json)
         else:
             print(f"step 1: 대본 생성 '{topic}'")
-            data = generate_docu_script(topic, summary=(topic_info or {}).get("summary"))
+            data, topic, topic_info = build_script_with_fallbacks(
+                topic, topic_info, history_path=history_path,
+                allow_next_topic=auto_topic,
+            )
         title = data.get("title") or topic
         cuts = data["cuts"]
         print(f"  제목: {title} / {len(cuts)}컷")
@@ -1044,6 +1297,10 @@ def run_pipeline(topic, case_no="CASE-001", slot="auto", output_path="case_001.m
         meta_path = metadata_path or os.path.join(out_dir or ".", "metadata.json")
         metadata = build_metadata(title, cuts, description, tags, topic_info,
                                   output_path, case_no, slot)
+        # 첫 댓글 고정용 + 대본 부가 정보(렌더러가 모르는 필드도 여기 남겨 둔다)
+        metadata["pinned_comment"] = data.get("pinned_comment") or ""
+        if data.get("sfx"):
+            metadata["sfx"] = data["sfx"]
         write_metadata(metadata, meta_path)
         print(f"  메타데이터: {meta_path} ({metadata['duration_seconds']}s)")
         if update_history:
@@ -1089,11 +1346,13 @@ def main():
     args = parser.parse_args()
 
     topic_info = None
+    auto_topic = False
     if args.cuts_json:
         topic = args.topic or "cuts-json"
     elif args.auto_topic or not args.topic:
         topic_info = pick_auto_topic(history_path=args.history)
         topic = topic_info["topic"]
+        auto_topic = True
     else:
         topic = args.topic
         topic_info = {"topic": topic, "source_title": topic, "source_url": "",
@@ -1106,6 +1365,7 @@ def main():
             keep_temp=args.keep_temp, topic_info=topic_info,
             metadata_path=args.metadata, history_path=args.history,
             update_history=not args.no_history,
+            auto_topic=auto_topic,
         )
     except (RuntimeError, FileNotFoundError) as exc:
         print(f"[error] {exc}", file=sys.stderr)

@@ -20,6 +20,15 @@
   - 작가·배우·선수처럼 직업이 앞세워진 유명인 사망 문서는 감점
   - 한국어 문서가 있는 사건, 실종·미제 키워드가 강한 사건에 높은 가중치
 
+대본 재료(source_detail)
+  고른 1건에 대해서만 본문을 받아 온다 — 목록 문서의 두세 문장 요약만 넘기면
+  숫자·증언·물증이 사라져 대본이 추상적인 말로 채워지기 때문
+  - 위키: prop=extracts&explaintext 로 본문을 받아 도입부 + 사건 관련 문단을
+    약 2,500자로 줄인다 (비면 REST summary 폴백)
+  - 뉴스: 원문 기사 문단 → (비면) 헤드라인으로 찾은 위키 본문. 구글뉴스 링크는
+    JS 리다이렉트라 원문 본문을 받을 수 없다
+  - 레딧: 글 본문
+
 네트워크가 막히거나 후보가 모자라면 검증된 백업 풀(BACKUP_TOPICS)에서 고른다.
 어느 경우든 `history.json` 과 제목·URL·단어 겹침으로 중복을 걸러 낸다.
 
@@ -57,8 +66,22 @@ GNEWS_USER_AGENT = (
 GNEWS_RETRIES = 2          # 503/타임아웃 대비 짧은 백오프 재시도 횟수
 GNEWS_BACKOFF = 1.5        # 재시도 간격 기준 초 (1.5s → 3.0s)
 TIMEOUT = 20
-MAX_SUMMARY = 900          # 대본 프롬프트에 넣을 요약 길이
+MAX_SUMMARY = 900          # 목록 문서에서 뽑는 요약 길이
 MAX_PAGEVIEW_LOOKUPS = 16  # 조회수 조회 요청 수 제한
+
+# 대본 프롬프트에 넘길 '본문 발췌' — 요약 두 문장만으로는 숫자·증언·물증이 다 사라진다
+WIKI_DETAIL_CHARS = 2500   # 위키백과 본문 발췌 길이
+NEWS_DETAIL_CHARS = 1800   # 기사 본문 발췌 길이
+# 본문에서 사건 경위·의문점이 담긴 문단을 골라내는 신호
+DETAIL_KEYWORDS = (
+    "death", "died", "dead", "body", "remains", "corpse", "found", "police",
+    "investigat", "detective", "wound", "injur", "evidence", "missing", "disappear",
+    "vanished", "trial", "witness", "testif", "statement", "autopsy", "coroner",
+    "gunshot", "stab", "poison", "strangl", "scene", "fingerprint", "dna",
+    "suspicious", "theor", "alibi", "suspect", "identif", "unidentified",
+    "unknown", "unexplained", "mystery", "note", "letter", "phone", "suitcase",
+    "money", "clue", "search", "reward", "claimed", "contradict",
+)
 
 # 위키백과 '미제 사건' 목록 문서 — 사건마다 두세 문장 설명이 붙어 있다
 WIKI_LIST_PAGES = [
@@ -429,6 +452,204 @@ def _wiki_pageviews(session, title):
         return None
 
 
+# ---------------------------------------------------------------- 본문 발췌
+#  요약(목록 문서의 두세 문장)만 프롬프트에 넣으면 고유명사·숫자·증언이 사라져
+#  대본이 '의문점이 많다' 같은 추상적인 말로 채워진다. 그래서 고른 소재 하나에
+#  대해서만 본문을 받아 와 source_detail 로 넘긴다 (요청 1~2회).
+def _trim_sentences(text, limit):
+    """limit 자 근처에서 문장 경계로 자른다 (문장 중간에서 끊기지 않게)."""
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    best = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "), cut.rfind(".\" "))
+    if best >= int(limit * 0.55):
+        return cut[:best + 1].strip()
+    space = cut.rfind(" ")
+    return (cut[:space] if space > 0 else cut).strip() + " ..."
+
+
+def _condense_wiki(text, limit=WIKI_DETAIL_CHARS):
+    """위키 본문 전체에서 도입부 + 사건 관련 문단을 골라 limit 자로 줄인다.
+
+    앞부분만 자르면 'early life'만 남고 정작 사망·수사·의문점이 빠지므로,
+    사건 키워드가 많은 문단을 점수순으로 뽑은 뒤 문서 순서로 다시 붙인다.
+    """
+    paras = []
+    for raw in str(text or "").split("\n"):
+        line = re.sub(r"\s+", " ", raw).strip()
+        if not line or line.startswith("=="):      # 섹션 제목 줄은 뺀다
+            continue
+        paras.append(line)
+    if not paras:
+        return ""
+
+    parts = []
+    used = 0
+    for para in paras[:2]:                           # 도입부 1~2문단
+        piece = _trim_sentences(para, max(320, limit // 3))
+        if piece:
+            parts.append(piece)
+            used += len(piece)
+
+    scored = []
+    for idx, para in enumerate(paras[2:]):
+        low = para.lower()
+        hits = sum(low.count(key) for key in DETAIL_KEYWORDS)
+        if hits:
+            scored.append((hits, idx, para))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+
+    picked = []
+    for _hits, idx, para in scored:
+        if used >= limit - 120:
+            break
+        piece = _trim_sentences(para, min(limit - used, 650))
+        if len(piece) < 80:
+            continue
+        picked.append((idx, piece))
+        used += len(piece)
+    picked.sort()                                    # 이야기 흐름대로 되돌린다
+    parts.extend(piece for _idx, piece in picked)
+    return "\n".join(parts).strip()[: limit + 200]
+
+
+def _wiki_extract_text(session, title, limit=WIKI_DETAIL_CHARS):
+    """영문 위키백과 문서 본문(사건 경위·수사·의문점)을 발췌한다."""
+    params = {"action": "query", "prop": "extracts", "explaintext": "1",
+              "titles": title, "format": "json", "formatversion": "2",
+              "redirects": "1"}
+    try:
+        resp = session.get("https://en.wikipedia.org/w/api.php", params=params, timeout=TIMEOUT)
+        resp.raise_for_status()
+        pages = resp.json().get("query", {}).get("pages", [])
+    except (requests.RequestException, ValueError):
+        return ""
+    for page in pages:
+        full = (page.get("extract") or "").strip()
+        if full and not page.get("missing"):
+            return _condense_wiki(full, limit)
+    return ""
+
+
+def _wiki_rest_summary(session, title):
+    """REST summary 폴백 — extracts 가 비었을 때 두세 문장이라도 받아 온다."""
+    article = requests.utils.quote(title.replace(" ", "_"), safe="")
+    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{article}"
+    try:
+        resp = session.get(url, timeout=TIMEOUT)
+        if resp.status_code != 200:
+            return ""
+        data = resp.json()
+        return (data.get("extract") or "").strip()
+    except (requests.RequestException, ValueError):
+        return ""
+
+
+def _wiki_search_body(session, headline, limit=WIKI_DETAIL_CHARS):
+    """뉴스 헤드라인으로 위키 문서를 찾아 본문을 가져온다 (제목이 겹칠 때만).
+
+    구글뉴스 링크는 원문으로 리다이렉트되지 않아 기사 본문을 못 받는다. 대신
+    헤드라인에 문서 제목의 핵심 단어가 거의 다 들어 있을 때만 그 문서를 쓴다
+    (엉뚱한 사건 facts 가 섞이지 않게).
+    """
+    params = {"action": "query", "list": "search", "srsearch": headline,
+              "srlimit": "3", "format": "json", "formatversion": "2"}
+    try:
+        resp = session.get("https://en.wikipedia.org/w/api.php", params=params, timeout=TIMEOUT)
+        resp.raise_for_status()
+        hits = resp.json().get("query", {}).get("search", [])
+    except (requests.RequestException, ValueError):
+        return ""
+    head = set(_tokens(headline))
+    for hit in hits:
+        title = hit.get("title") or ""
+        if not title or title.lower().startswith("list of"):
+            continue
+        words = [w for w in _tokens(title) if len(w) > 3]
+        if not words:
+            continue
+        matched = [w for w in words if w in head or any(w in h for h in head)]
+        if len(matched) < max(2, int(len(words) * 0.6)):
+            continue
+        body = _wiki_extract_text(session, title, limit)
+        if body:
+            return body
+    return ""
+
+
+def _article_text(session, url, limit=NEWS_DETAIL_CHARS):
+    """기사 원문에서 문단을 뽑아 발췌한다 (실패하면 빈 문자열)."""
+    host = re.sub(r"^https?://", "", str(url or "")).split("/")[0].lower()
+    if not host or host.endswith("news.google.com"):
+        return ""                                    # 구글뉴스 링크는 JS 리다이렉트라 본문이 없다
+    try:
+        resp = session.get(url, headers={"User-Agent": GNEWS_USER_AGENT}, timeout=TIMEOUT)
+        if resp.status_code != 200 or "html" not in (resp.headers.get("Content-Type") or "").lower():
+            return ""
+        html = resp.text
+    except requests.RequestException:
+        return ""
+    html = re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|aside)[^>]*>.*?</\1>", " ", html)
+    paras = []
+    for block in re.findall(r"(?is)<p[^>]*>(.*?)</p>", html):
+        text = unescape(re.sub(r"<[^>]+>", " ", block))
+        text = re.sub(r"\s+", " ", text).strip()
+        if len(text) >= 60:
+            paras.append(text)
+    if not paras:
+        return ""
+    return _trim_sentences(" ".join(paras), limit)
+
+
+def _wiki_title_from_url(url):
+    """문서 URL 에서 실제 문서 제목을 꺼낸다.
+
+    목록 항목 제목이 동명이인 문서를 가리키는 경우가 있다 ("Lolita" 목록 항목 →
+    실제 사건 문서는 Lolita_(Italian_singer)). 제목만으로 본문을 받으면 엉뚱한
+    문서(소설 Lolita)를 가져와 사실이 섞이므로 URL 쪽 제목을 우선한다.
+    """
+    match = re.search(r"/wiki/([^?#]+)", str(url or ""))
+    if not match:
+        return ""
+    return requests.utils.unquote(match.group(1)).replace("_", " ").strip()
+
+
+def attach_source_detail(candidate, allow_network=True, log=print):
+    """고른 소재 하나의 본문 발췌를 붙여 돌려준다 (실패해도 빈 문자열).
+
+    위키: extracts 본문 → (비면) REST summary
+    뉴스: 원문 기사 문단 → (비면) 헤드라인으로 찾은 위키 본문
+    레딧: 글 본문(selftext)
+    """
+    if not allow_network or not candidate:
+        return ""
+    source = candidate.get("source") or ""
+    url = candidate.get("source_url") or ""
+    title = candidate.get("source_title") or ""
+    summary = candidate.get("summary") or ""
+    session = _session()
+    detail = ""
+    try:
+        if "wikipedia.org" in url:
+            title = _wiki_title_from_url(url) or title
+            detail = _wiki_extract_text(session, title)
+            if not detail:
+                detail = _wiki_rest_summary(session, title)
+        elif source == "news":
+            detail = _article_text(session, url)
+            if not detail:
+                detail = _wiki_search_body(session, title)
+        elif source == "reddit":
+            detail = summary
+    except Exception as exc:                          # 본문은 보강일 뿐, 실패해도 대본은 만든다
+        log(f"  [warn] 본문 발췌 실패: {exc}")
+        detail = ""
+    if detail and len(detail) > WIKI_DETAIL_CHARS + 200:
+        detail = detail[: WIKI_DETAIL_CHARS + 200]
+    return detail.strip()
+
+
 # 미스터리 다큐에 어울리는 표현 / 어울리지 않는 표현
 _MYSTERY_WORDS = re.compile(
     r"disappear|vanished|no trace|never found|unsolved|unexplained|unidentified|"
@@ -675,7 +896,7 @@ def _gnews_items(session, query, lang, log=print):
             for node in root.iter("item"):
                 title = _clean(node.findtext("title"))
                 link = (node.findtext("link") or "").strip()
-                description = _clean(node.findtext("description"), 400)
+                description = _clean(node.findtext("description"), 900)
                 if not title or not link:
                     continue
                 items.append({"title": title, "link": link, "description": description})
@@ -753,7 +974,7 @@ def fetch_reddit(session, log=print):
                         items.append({
                             "title": title,
                             "link": "https://www.reddit.com" + d.get("permalink", ""),
-                            "text": _clean(d.get("selftext"), 600),
+                            "text": _clean(d.get("selftext"), 1600),
                             "score": int(d.get("score") or 0),
                             "comments": int(d.get("num_comments") or 0),
                         })
@@ -853,13 +1074,19 @@ def _pick(candidates, rng):
 
 
 def pick_topic(history_path=HISTORY_PATH, allow_network=True, use_history=True,
-               rng=None, log=print):
-    """소재 1건을 골라 {topic, source_title, source_url, summary, ...} 로 돌려준다."""
+               rng=None, log=print, exclude_urls=None):
+    """소재 1건을 골라 {topic, source_title, source_url, summary, source_detail, ...} 로 돌려준다.
+
+    exclude_urls 는 이번 회차에서 이미 대본 검증에 떨어진 소재들이다.
+    """
     rng = rng or random.Random()
     history = load_history(history_path) if use_history else {"used": []}
+    excluded = {str(u).strip() for u in (exclude_urls or []) if str(u).strip()}
 
     candidates = collect_candidates(allow_network=allow_network, log=log)
     candidates = [c for c in candidates if c.get("topic") and c.get("source_url")]
+    if excluded:
+        candidates = [c for c in candidates if c.get("source_url") not in excluded]
     candidates.sort(key=lambda c: c.get("rank_score", 0), reverse=True)
 
     if use_history:
@@ -873,6 +1100,8 @@ def pick_topic(history_path=HISTORY_PATH, allow_network=True, use_history=True,
     else:
         log("  [fallback] 백업 풀에서 고릅니다")
         backup = _backup_candidates()
+        if excluded:
+            backup = [c for c in backup if c.get("source_url") not in excluded]
         unused = [c for c in backup if not use_history or not is_used(c, history)]
         if unused:
             chosen = _pick(unused, rng)
@@ -896,6 +1125,15 @@ def pick_topic(history_path=HISTORY_PATH, allow_network=True, use_history=True,
     if chosen.get("description"):
         result["source_description"] = chosen["description"]
     log(f"  선택: {result['source_title']} ({result['source']})")
+
+    # 대본 재료 — 요약만으로는 숫자·증언이 사라지므로 고른 1건의 본문을 받아 온다
+    detail = attach_source_detail(chosen, allow_network=allow_network, log=log)
+    if detail:
+        result["source_detail"] = detail
+        result["wiki_text_2500"] = detail[:2500]     # 대본 프롬프트에 그대로 넘기는 원문
+        log(f"  본문 발췌: {len(detail)}자")
+    else:
+        log("  본문 발췌 없음 — 요약만으로 대본을 쓴다")
     return result
 
 
