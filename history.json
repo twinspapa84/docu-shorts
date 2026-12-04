@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T16:00:00+09:00",
+  "updated_at": "2026-12-04T16:04:45+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -167,6 +167,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Dyatlov_Pass_incident",
       "source": "manual",
       "used_at": "2026-12-04T16:00:00+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Chekannur Maulavi",
+      "source_title": "Chekannur Maulavi",
+      "source_url": "https://en.wikipedia.org/wiki/Chekannur_Maulavi",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T16:04:45+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
