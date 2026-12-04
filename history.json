@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:35:53+09:00",
+  "updated_at": "2026-12-04T15:39:49+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -127,6 +127,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Murder_of_Joe_Cole",
       "source": "wikipedia",
       "used_at": "2026-12-04T15:35:53+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "아밀카르 엔리케스",
+      "source_title": "Amílcar Henríquez",
+      "source_url": "https://en.wikipedia.org/wiki/Am%C3%ADlcar_Henr%C3%ADquez",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T15:39:49+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
