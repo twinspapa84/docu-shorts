@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
@@ -97,6 +98,71 @@ class ScriptRulesTest(unittest.TestCase):
         script = _script("사건은 2009년에 끝났지만 범인은 끝까지 없었다. 40개 현장을 이어 준 것은 범인이 아니라 면봉이었다.")
         script["cuts"][2]["source_quote"] = "the killer confessed in court and was sentenced to life"
         self.assertTrue(any("source_quote" in p for p in main.validate(script, WIKI)))
+
+
+class LatinAllowListTest(unittest.TestCase):
+    """한국어에서 쓰는 약어(DNA·CCTV 등)는 영문 누출이 아니다 (2026-12-04 수정)."""
+
+    ENDING = "사건은 2009년에 끝났지만 범인은 끝까지 없었다. 40개 현장을 이어 준 것은 범인이 아니라 면봉이었다."
+
+    def _english_issues(self, script):
+        return [msg for _, msg in main._issues(script, None) if "영문" in msg]
+
+    def test_dna_is_not_an_english_leak(self):
+        script = _script(self.ENDING)
+        script["cuts"][0]["narration"] = "남성 지문에서 여성 DNA가 나왔다."
+        script["cuts"][2]["narration"] = (
+            "2007년 4월 25일, 하일브론에서 경찰관이 총에 맞았다. 그 현장의 DNA도 같은 여자 것이었다."
+        )
+        self.assertEqual(self._english_issues(script), [])
+
+    def test_common_abbreviations_are_allowed(self):
+        script = _script(self.ENDING)
+        script["cuts"][4]["narration"] = (
+            "수사팀은 CCTV와 GPS 기록, AI 분석까지 동원했다. 그런데 남은 건 면봉 하나였다."
+        )
+        self.assertEqual(self._english_issues(script), [])
+
+    def test_real_english_words_are_still_rejected(self):
+        script = _script(self.ENDING)
+        script["cuts"][1]["narration"] += " contemporaries"
+        self.assertTrue(self._english_issues(script))
+
+    def test_abbreviation_glued_to_english_is_still_rejected(self):
+        script = _script(self.ENDING)
+        script["cuts"][1]["narration"] += " AIDS"
+        self.assertTrue(self._english_issues(script))
+
+
+class TotalRepairTargetsTest(unittest.TestCase):
+    """총량만 어긋날 때 고른 컷 전부에 힌트가 들어가야 한다 (KeyError: 3 수정)."""
+
+    def test_total_only_problem_fills_hint_for_every_target(self):
+        cuts = [{"narration": "가" * n, "image_prompt": "empty room"}
+                for n in (16, 40, 40, 40, 40, 42)]
+        calls = {}
+
+        def fake_issues(script, wiki_text=None):
+            return [(None, "전체 216자(공백 제외 245~305자 목표)")]
+
+        def fake_repair(client, script, idx, problems, topic, wiki_text):
+            calls[idx] = list(problems)
+            return True
+
+        with mock.patch.object(main, "_issues", side_effect=fake_issues), \
+                mock.patch.object(main, "_get_client", return_value=None), \
+                mock.patch.object(main, "_extract_facts", return_value=[]), \
+                mock.patch.object(main, "_chat_json", return_value={
+                    "title": "제목",
+                    "cuts": [dict(c) for c in cuts],
+                    "pinned_comment": "이 사건 어떻게 보세요?",
+                }), \
+                mock.patch.object(main, "_repair_cut", side_effect=fake_repair):
+            with self.assertRaises(main.ScriptValidationError):
+                main.generate_docu_script("t", "", wiki_text="")
+
+        self.assertEqual(sorted(calls), [1, 2], calls)
+        self.assertTrue(all(hint for hint in calls.values()))
 
 
 class TopicFinderTest(unittest.TestCase):

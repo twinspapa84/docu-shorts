@@ -493,6 +493,12 @@ CUT34_MIN_CHARS = 32               # 단서 컷(3·4)은 32자까지 허용 — 
 CUT6_CHARS_NOSPACE = (42, 64)      # 컷 6(리프레이밍 엔딩), 공백 제외
 TITLE_MAX = 30
 
+# 한국어에서 그대로 쓰는 약어는 '영문 누출'이 아니다 — DNA 소재처럼 피할 수 없는 단어가
+# 6컷 전체를 탈락시키던 문제. 앞뒤에 영문자가 붙은 경우('AIDS', 'contemporaries')만 누출로 본다.
+_LATIN_ALLOW = re.compile(
+    r"(?<![A-Za-z])(?:DNA|CCTV|GPS|AI|FBI|CIA|SNS|IT|US|TV|PC|ID|USB|SIM|MRI|CT|LNG)(?![A-Za-z])"
+)
+
 
 def _nospace(text):
     return re.sub(r"\s+", "", str(text or ""))
@@ -578,8 +584,10 @@ def _issues(script, wiki_text=None):
         if i < len(cuts) and any(v in (cuts[i].get("narration") or "") for v in VAGUE_FILLERS):
             issues.append((i, f"{i + 1}컷이 추상적 형용사만 씀"))
     # 자막에 영문이 섞이면 안 된다 ('A와 B', 'contemporaries' 같은 누출)
+    # 단, DNA·CCTV처럼 한국어에서 일상적으로 쓰는 약어는 허용한다.
     for i, cut in enumerate(cuts):
         text = re.sub(r"\d+(?:\.\d+)?\s*(?:km|m|cm|mm|kg|g|mi|ft|%)\b", " ", cut.get("narration") or "")
+        text = _LATIN_ALLOW.sub(" ", text)
         if re.search(r"[A-Za-z]", text):
             issues.append((i, f"{i + 1}컷 자막에 영문이 섞임"))
     # 번역투·논문체 문장은 사람 말로 다시 쓴다
@@ -810,7 +818,9 @@ def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None
                     hint = f"전체 {total_now}자 — 목표 {low}~{high}자에 {low - total_now}자 모자란다. 이 컷을 늘려라"
                 else:
                     hint = f"전체 {total_now}자 — 목표 {low}~{high}자보다 {total_now - high}자 많다. 이 컷을 줄여라"
-                per_cut[targets[0]] = [hint]
+                # 고른 컷 전부에 힌트를 넣는다 — targets[0]만 채우면 per_cut[idx]에서 KeyError
+                for t in targets:
+                    per_cut[t] = [hint]
             if not targets:
                 break                              # 제목 등 컷과 무관한 문제 → 전체 재작성
             repaired = False
