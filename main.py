@@ -275,7 +275,7 @@ _CUT_REPAIR_RULES = {
        "둘째 문장에 그 숫자가 뜻하는 바",
     3: "공백 제외 45~55자 두 문장. 반드시 '그런데'로 시작하고 첫 문장에 아라비아 숫자를 1개 이상",
     4: "공백 제외 45~55자 두 문장. 두 가설의 근거를 나란히 대비",
-    5: "공백 제외 50~60자 두세 문장. '1이면 A, 2면 B' 투표 안내(A·B는 앞 컷의 두 가설) + "
+    5: "공백 제외 50~60자 두세 문장. '1이면 (가설 이름), 2면 (가설 이름)' 투표 안내 — 가설 이름을 한국어로 직접 쓴다. 'A와 B' 같은 자리표시자를 쓰면 탈락한다. "
        "첫 컷 단서를 다시 부르는 문장. 원문에 없는 가설(원문에 suicide가 없는데 '자살' 등)은 쓰지 않는다",
 }
 
@@ -525,6 +525,10 @@ def _issues(script, wiki_text=None):
     for i in (2, 3):
         if i < len(cuts) and any(v in (cuts[i].get("narration") or "") for v in VAGUE_FILLERS):
             issues.append((i, f"{i + 1}컷이 추상적 형용사만 씀"))
+    # 자막에 영문이 섞이면 안 된다 ('A와 B', 'contemporaries' 같은 누출)
+    for i, cut in enumerate(cuts):
+        if re.search(r"[A-Za-z]", cut.get("narration") or ""):
+            issues.append((i, f"{i + 1}컷 자막에 영문이 섞임"))
     # 번역투·논문체 문장은 사람 말로 다시 쓴다
     for i, cut in enumerate(cuts):
         narration = cut.get("narration") or ""
