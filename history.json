@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:19:34+09:00",
+  "updated_at": "2026-12-04T15:25:53+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -103,6 +103,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Lintz_Green_railway_station",
       "source": "wikipedia",
       "used_at": "2026-12-04T15:19:34+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Fred Goetz",
+      "source_title": "Fred Goetz",
+      "source_url": "https://en.wikipedia.org/wiki/Fred_Goetz",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T15:25:53+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
