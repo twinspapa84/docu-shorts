@@ -196,27 +196,30 @@ SCRIPT_PROMPT = (
     "'스물세 살' → '23세', '한 명' → '1명', '천구백칠십사 년' → '1974년'\n"
     "- 컷 3과 컷 4에는 각각 아라비아 숫자(0~9)가 1개 이상 반드시 들어간다. "
     "원문에 있는 숫자를 골라 쓰고, 두 컷에 쓸 숫자가 원문에 없으면 그 소재는 단서 부족이다\n\n"
+    "취재 재료 — 아래 숫자·모순을 대본에 반드시 쓴다:\n{fact_block}\n"
+    "- 1컷은 위 '모순'을 사실 그대로 22자 이내로 줄여 쓴다. 모순이 없으면 원문에서 가장 어긋나는 두 사실을 찾는다\n"
+    "- 컷 3에는 숫자 단서 1번, 컷 4에는 숫자 단서 2번의 숫자를 그대로 넣는다\n\n"
     "6컷 구조 (반드시 이 역할대로, 컷 2~5는 각각 정확히 2문장):\n"
     "- 컷 1 (0~3초, 공백 제외 15~22자, 1문장): 사건에서 가장 이상한 모순·단서 하나만 단정형으로. "
     "22자를 넘기면 검증에서 탈락한다 — 이름·날짜·설명을 넣지 말고 어긋나는 두 사실만 남긴다. "
     "규모·명성 소개 금지('20개국에서 300명', '세계를 놀라게 한', '수백 명을 죽인' 같은 표현 금지). "
     "질문형 금지, 날짜·연도로 시작 금지, '미스터리'·'베일에 싸인'·'오늘도 계속됩니다' 금지. "
     "서로 어긋나는 두 사실(숫자와 증언, 물증과 정황)을 한 문장으로 박아라\n"
-    "- 컷 2 (공백 제외 42~50자, 2문장): 첫 문장에 누가·언제·어디서, 둘째 문장에 이 사건이 왜 이상한지. "
-    "두 문장 모두 18자 이상, 합쳐 50자를 넘기지 않는다\n"
-    "- 컷 3 (공백 제외 42~50자, 2문장): 단서 1 — 첫 문장에 원문의 숫자(나이·연도·개수·시각·금액)와 물증, "
+    "- 컷 2 (공백 제외 45~55자, 2문장): 첫 문장에 누가·언제·어디서, 둘째 문장에 이 사건이 왜 이상한지. "
+    "두 문장 모두 18자 이상, 합쳐 45~55자로 맞춘다\n"
+    "- 컷 3 (공백 제외 45~55자, 2문장): 단서 1 — 첫 문장에 원문의 숫자(나이·연도·개수·시각·금액)와 물증, "
     "둘째 문장에 그 숫자가 말해 주는 사실. '의문점이 많다'·'소름이 끼친다' 같은 추상 표현 금지\n"
-    "- 컷 4 (공백 제외 42~50자, 2문장): 반드시 '그런데'로 시작하고, 첫 문장 안에 아라비아 숫자를 1개 이상 넣는다. "
+    "- 컷 4 (공백 제외 45~55자, 2문장): 반드시 '그런데'로 시작하고, 첫 문장 안에 아라비아 숫자를 1개 이상 넣는다. "
     "증언이 어긋나는 지점이나 반전을 숫자와 함께. "
     "추상 표현 금지\n"
-    "- 컷 5 (공백 제외 42~50자, 2문장): 두 가설(자살 대 타살, 사고 대 살해 같은)의 근거를 "
+    "- 컷 5 (공백 제외 45~55자, 2문장): 두 가설(자살 대 타살, 사고 대 살해 같은)의 근거를 "
     "첫 문장과 둘째 문장으로 나란히 대비\n"
-    "- 컷 6 (공백 제외 48~58자, 2~3문장): 아직 풀리지 않은 현재 상태 + '1이면 A, 2면 B' 숫자 투표 + "
+    "- 컷 6 (공백 제외 50~60자, 2~3문장): 아직 풀리지 않은 현재 상태 + '1이면 A, 2면 B' 숫자 투표 + "
     "첫 컷 단서를 다시 부르는 루프 문장\n\n"
-    "분량 — 검증 기준이다: 6컷 narration 전체가 공백 제외 245~275자. "
-    "컷1 15~22자, 컷2~5 각 42~50자, 컷6 48~58자. 이보다 길면 검증에서 탈락한다.\n"
+    "분량 — 검증 기준이다: 6컷 narration 전체가 공백 제외 270~305자(약 48~53초). "
+    "컷1 15~22자, 컷2~5 각 45~55자, 컷6 50~60자. 합이 270자보다 짧거나 305자보다 길면 검증에서 탈락한다.\n"
     "쓰기 전에 각 컷 길이를 설계하고, 다 쓴 뒤 공백을 뺀 글자 수를 컷마다 세어 확인한다. "
-    "42자보다 짧은 컷은 그 컷을 두 문장으로 늘리고, 원문에 있는 연도·나이·직업·장소·개수를 덧붙인다. "
+    "45자보다 짧은 컷은 그 컷을 두 문장으로 늘리고, 원문에 있는 연도·나이·직업·장소·개수를 덧붙인다. "
     "늘릴 때 없는 사실을 만들지 말고 원문 문장을 더 자세히 옮긴다\n\n"
     "말투: 유튜브 미스터리 다큐 내레이터가 조용히 이야기해 주듯. '~했습니다/~였습니다' 보고서체 나열 금지. "
     "짧게 끊되 말하듯. 감정 절제, 사실만\n"
@@ -236,6 +239,114 @@ SCRIPT_PROMPT = (
     "\"source_quote\": \"...\"}}, ... 총 6개], \"pinned_comment\": \"...\"}}\n\n"
     "영문 위키 원문(2,500자):\n{wiki_text}"
 )
+
+
+# 1단계 취재 — 대본을 쓰기 전에 원문에서 '모순 한 쌍'과 '숫자 단서'를 먼저 뽑는다.
+# gpt-4o-mini 가 대본을 쓰면서 숫자를 빠뜨리거나 1컷을 규모 소개로 흘리던 문제를 막는다.
+FACT_PROMPT = (
+    "너는 실화 미스터리 쇼츠의 취재 작가다. 아래 영문 원문에서 대본에 쓸 재료만 뽑는다. "
+    "원문에 없는 것은 쓰지 않는다.\n\n"
+    "1) contradiction: 이 사건에서 서로 어긋나는 두 사실 한 쌍을 한국어 한 문장으로, 공백 제외 22자 이내. "
+    "숫자·증언·물증이 서로 부딪히는 지점이어야 한다('총상은 1개인데 탄피는 3개였다' 같은 형태). "
+    "규모·명성 소개('300명을 죽였다', '세계를 놀라게 했다')는 모순이 아니다. "
+    "원문에 그런 모순이 없으면 null\n\n"
+    "2) clues: 원문에 나온 구체적 숫자 3~4개. 각 항목은 "
+    "{{\"number\": \"1946\" 같은 아라비아 숫자, \"fact\": \"그 숫자가 무엇을 뜻하는지 한국어 한 문장(35자 이내)\"}}\n\n"
+    "3) quotes: clues 각각의 근거가 된 영문 원문 문장을 그대로 복사한 배열(의역 금지)\n\n"
+    "출력은 JSON 하나:\n"
+    "{{\"contradiction\": \"...\" 또는 null, \"clues\": [{{\"number\": \"...\", \"fact\": \"...\"}}], \"quotes\": [\"...\"]}}\n\n"
+    "영문 원문(2,500자):\n{wiki_text}"
+)
+
+# 컷 하나만 다시 쓸 때 쓰는 컷별 조건
+_CUT_REPAIR_RULES = {
+    0: "공백 제외 15~22자 한 문장. 단정형. 질문형·날짜 시작·규모 소개·인물 이름 나열 금지. "
+       "서로 어긋나는 두 사실만 남긴다",
+    1: "공백 제외 45~55자 두 문장. 첫 문장에 누가·언제·어디서, 둘째 문장에 왜 이상한지",
+    2: "공백 제외 45~55자 두 문장. 첫 문장에 원문의 숫자(연도·나이·개수·시각)와 물증, "
+       "둘째 문장에 그 숫자가 뜻하는 바",
+    3: "공백 제외 45~55자 두 문장. 반드시 '그런데'로 시작하고 첫 문장에 아라비아 숫자를 1개 이상",
+    4: "공백 제외 45~55자 두 문장. 두 가설의 근거를 나란히 대비",
+    5: "공백 제외 50~60자 두세 문장. '1이면 …, 2면 …' 투표 안내 + 첫 컷 단서를 다시 부르는 문장",
+}
+
+
+def _extract_facts(client, topic, wiki_text):
+    """원문에서 모순·숫자 단서를 먼저 뽑는다. 실패해도 대본은 계속 쓴다."""
+    if not wiki_text:
+        return {}
+    prompt = FACT_PROMPT.format(topic=topic, wiki_text=wiki_text[:2500])
+    try:
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"},
+            temperature=0.3,
+        )
+        data = json.loads(resp.choices[0].message.content)
+    except Exception as exc:                      # 취재 실패는 치명적이지 않다
+        print(f"  [warn] 취재 재료 추출 실패: {exc}")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _fact_block(facts):
+    """프롬프트에 넣을 취재 재료 문단."""
+    lines = []
+    contradiction = str((facts or {}).get("contradiction") or "").strip()
+    if contradiction and contradiction.lower() not in ("null", "none"):
+        lines.append(f"- 1컷 모순: {contradiction}")
+    for i, clue in enumerate(((facts or {}).get("clues") or [])[:4]):
+        if isinstance(clue, dict) and str(clue.get("number") or "").strip():
+            fact = str(clue.get("fact") or "").strip()
+            lines.append(f"- 숫자 단서 {i + 1}: {clue['number']} — {fact}".rstrip(" —"))
+    return "\n".join(lines) if lines else "- (뽑힌 재료 없음 — 원문에서 직접 숫자와 모순을 찾아라)"
+
+
+def _repair_cut(client, script, idx, problems, topic, wiki_text):
+    """검증에서 걸린 컷 하나만 다시 쓴다. 성공하면 True."""
+    cuts = script.get("cuts") or []
+    if not (0 <= idx < len(cuts)):
+        return False
+    cut = cuts[idx]
+    neighbors = []
+    if idx > 0:
+        neighbors.append(f"앞 컷: {cuts[idx - 1].get('narration', '')}")
+    if idx + 1 < len(cuts):
+        neighbors.append(f"뒤 컷: {cuts[idx + 1].get('narration', '')}")
+    prompt = (
+        f"6컷 실화 미스터리 쇼츠 대본에서 {idx + 1}번째 컷 한 개만 다시 쓴다. 소재: {topic}\n"
+        f"지금 문장: {cut.get('narration', '')}\n"
+        f"검증에서 걸린 이유: {', '.join(problems)}\n"
+        f"조건: {_CUT_REPAIR_RULES.get(idx, '')}\n"
+        + ("\n".join(neighbors) + "\n" if neighbors else "")
+        + "원문에 없는 사실 금지. 나이·연도·개수·시각은 아라비아 숫자로 쓴다. "
+        "자막에 그대로 나가니 영문·따옴표·괄호 병기 금지.\n"
+        "출력은 JSON 하나: {\"narration\": \"...\", \"source_quote\": \"근거가 된 영문 원문 문장 그대로\"}\n\n"
+        f"영문 원문(2,500자):\n{wiki_text[:2500]}"
+    )
+    try:
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"},
+            temperature=0.4,
+        )
+        data = json.loads(resp.choices[0].message.content)
+    except Exception as exc:
+        print(f"  [warn] {idx + 1}컷 수리 실패: {exc}")
+        return False
+    narration = _clean_narration(str((data or {}).get("narration") or "").strip())
+    if not narration or len(_nospace(narration)) > 120:
+        return False
+    cut = dict(cut)
+    cut["narration"] = narration
+    quote = str((data or {}).get("source_quote") or "").strip()
+    if quote:
+        cut["source_quote"] = quote
+    cuts[idx] = cut
+    script["cuts"] = cuts
+    return True
 
 
 # 첫 3초 훅 — 날짜·연도·장소를 차례로 나열하는 뉴스 리포트체 도입을 걸러낸다
@@ -297,7 +408,7 @@ def _unique_case_no(case_no):
 
 
 # ---------------------------------------------------------------- 대본 검증
-SCRIPT_CHARS_RANGE = (245, 315)    # 전체 narration, 공백 제외 (48~55초 TTS 길이에 맞춘 현실 범위)
+SCRIPT_CHARS_RANGE = (250, 320)    # 전체 narration, 공백 제외 — 실측 5.8자/초라 48~55초는 275~320자
 CUT1_CHARS_RANGE = (15, 25)        # 컷 1 훅, 공백 제외
 CUT_CHARS_NOSPACE = (40, 60)       # 컷 2~5, 공백 제외
 CUT34_MIN_CHARS = 32               # 단서 컷(3·4)은 32자까지 허용 — 짧은 대본으로 폴백되던 문제 완화
@@ -325,47 +436,47 @@ def _quote_in_wiki(quote, wiki_text):
     return q in _squeeze(wiki_text)
 
 
-def validate(script, wiki_text=None):
-    """대본 자동 검증 — 문제 목록을 돌려준다(빈 리스트면 통과).
+def _issues(script, wiki_text=None):
+    """대본 검증 문제를 (컷 번호, 메시지) 목록으로 돌려준다.
 
-    사용자 최종 스펙: 공백 제외 260~310자, 컷 3·4 숫자 단서, source_quote 원문 대조,
-    제목에 '미스터리' 금지, 6컷 역할(컷 4 '그런데' 시작, 컷 6 1/2 투표).
+    컷 번호는 0부터 시작하고, None 이면 제목·총량처럼 컷 하나로 국한되지 않는 문제다.
+    이 번호로 문제가 난 컷만 골라 다시 쓸 수 있다(_repair_cut).
     """
-    problems = []
+    issues = []
     script = script or {}
     title = str(script.get("title") or "").strip()
     cuts = [c for c in (script.get("cuts") or []) if isinstance(c, dict)]
 
     if not title:
-        problems.append("제목 없음")
+        issues.append((None, "제목 없음"))
     else:
         if "미스터리" in title:
-            problems.append("제목에 '미스터리' 포함")
+            issues.append((None, "제목에 '미스터리' 포함"))
         if len(title) > TITLE_MAX:
-            problems.append(f"제목 {len(title)}자(30자 이내 필요)")
+            issues.append((None, f"제목 {len(title)}자(30자 이내 필요)"))
         if _NAME_ONLY_TITLE_RE.match(title):
-            problems.append("제목이 인물 이름+죽음/미스터리(모순·단서를 앞에 둔 제목 필요)")
+            issues.append((None, "제목이 인물 이름+죽음/미스터리(모순·단서를 앞에 둔 제목 필요)"))
 
     if len(cuts) != CUT_COUNT:
-        problems.append(f"컷 {len(cuts)}개(6개 필요)")
+        issues.append((None, f"컷 {len(cuts)}개(6개 필요)"))
 
     lens = [len(_nospace(c.get("narration"))) for c in cuts]
     total = sum(lens)
     low, high = SCRIPT_CHARS_RANGE
     if cuts and not (low - 5 <= total <= high + 5):
-        problems.append(f"전체 {total}자(공백 제외 {low}~{high}자 목표)")
+        issues.append((None, f"전체 {total}자(공백 제외 {low}~{high}자 목표)"))
 
     if lens:
         n1 = lens[0]
         if not (CUT1_CHARS_RANGE[0] - 2 <= n1 <= CUT1_CHARS_RANGE[1] + 3):
-            problems.append(f"1컷 {n1}자(공백 제외 15~25자 훅)")
+            issues.append((0, f"1컷 {n1}자(공백 제외 15~25자 훅)"))
         first = cuts[0].get("narration") or ""
         if _DATE_OPENING_RE.match(first):
-            problems.append("1컷이 날짜·장소 나열로 시작")
+            issues.append((0, "1컷이 날짜·장소 나열로 시작"))
         if _QUESTION_TAIL_RE.search(first):
-            problems.append("1컷이 질문형(단정형 단서로 시작해야 함)")
+            issues.append((0, "1컷이 질문형(단정형 단서로 시작해야 함)"))
         if any(p in first for p in TRAILER_PHRASES):
-            problems.append("1컷이 예고편 말투")
+            issues.append((0, "1컷이 예고편 말투"))
 
     for i in range(1, CUT_COUNT - 1):
         if len(lens) <= i:
@@ -374,26 +485,24 @@ def validate(script, wiki_text=None):
         low_cut = CUT34_MIN_CHARS if i in (2, 3) else CUT_CHARS_NOSPACE[0] - 5
         high_cut = CUT_CHARS_NOSPACE[1] + 5
         if not (low_cut <= lens[i] <= high_cut):
-            problems.append(f"{i + 1}컷 {lens[i]}자(공백 제외 {low_cut}~{high_cut}자)")
+            issues.append((i, f"{i + 1}컷 {lens[i]}자(공백 제외 {low_cut}~{high_cut}자)"))
     if len(lens) == CUT_COUNT:
         if not (CUT6_CHARS_NOSPACE[0] - 5 <= lens[-1] <= CUT6_CHARS_NOSPACE[1] + 5):
-            problems.append(f"6컷 {lens[-1]}자(공백 제외 45~70자)")
+            issues.append((5, f"6컷 {lens[-1]}자(공백 제외 45~70자)"))
 
     # 컷 3·4 — 숫자 단서 2개(각 컷 하나씩)
-    no_digit = [i + 1 for i in (2, 3) if i < len(cuts)
-                and not _DIGIT_RE.search(cuts[i].get("narration") or "")]
-    if no_digit:
-        problems.append(f"{no_digit}컷에 숫자 단서 없음")
-    vague = [i + 1 for i in (2, 3) if i < len(cuts)
-             and any(v in (cuts[i].get("narration") or "") for v in VAGUE_FILLERS)]
-    if vague:
-        problems.append(f"{vague}컷이 추상적 형용사만 씀")
+    for i in (2, 3):
+        if i < len(cuts) and not _DIGIT_RE.search(cuts[i].get("narration") or ""):
+            issues.append((i, f"{i + 1}컷에 숫자 단서 없음"))
+    for i in (2, 3):
+        if i < len(cuts) and any(v in (cuts[i].get("narration") or "") for v in VAGUE_FILLERS):
+            issues.append((i, f"{i + 1}컷이 추상적 형용사만 씀"))
     # 컷 4 는 '그런데'로 시작 (증언 모순·반전)
     if len(cuts) >= 4 and not (cuts[3].get("narration") or "").lstrip().startswith("그런데"):
-        problems.append("4컷이 '그런데'로 시작하지 않음")
+        issues.append((3, "4컷이 '그런데'로 시작하지 않음"))
     # 컷 6 — 1/2 투표
     if len(cuts) == CUT_COUNT and not _has_vote(cuts[-1].get("narration") or ""):
-        problems.append("6컷에 1/2 댓글 투표 없음")
+        issues.append((5, "6컷에 1/2 댓글 투표 없음"))
 
     # source_quote 원문 대조 (위키 원문이 있을 때만)
     if wiki_text:
@@ -401,12 +510,22 @@ def validate(script, wiki_text=None):
         if not quotes and script.get("source_quote"):
             quotes = [str(script["source_quote"])]
         if not quotes:
-            problems.append("source_quote 없음(원문 대조 불가)")
+            issues.append((None, "source_quote 없음(원문 대조 불가)"))
         else:
-            bad = [q for q in quotes if not _quote_in_wiki(q, wiki_text)]
-            if bad:
-                problems.append("source_quote가 원문에 없음")
-    return problems
+            for i, cut in enumerate(cuts):
+                quote = str(cut.get("source_quote") or "")
+                if quote and not _quote_in_wiki(quote, wiki_text):
+                    issues.append((i, f"{i + 1}컷 source_quote가 원문에 없음"))
+    return issues
+
+
+def validate(script, wiki_text=None):
+    """대본 자동 검증 — 문제 메시지 목록을 돌려준다(빈 리스트면 통과).
+
+    컷 3·4 숫자 단서, source_quote 원문 대조, 제목에 '미스터리' 금지,
+    6컷 역할(컷 4 '그런데' 시작, 컷 6 1/2 투표), 분량(공백 제외 245~315자)을 본다.
+    """
+    return [msg for _, msg in _issues(script, wiki_text)]
 
 
 def _get_client():
@@ -494,77 +613,110 @@ class ScriptValidationError(RuntimeError):
         self.fallback = fallback
 
 
-def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None):
-    """gpt-4o-mini로 제목 + 6컷 대본을 만든다. 검증 실패 시 최대 2회 더 다시 쓴다.
+def _chat_json(client, messages, temperature=0.7):
+    """chat completion → dict (JSON 파싱 실패면 None)."""
+    resp = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=messages,
+        response_format={"type": "json_object"},
+        temperature=temperature,
+    )
+    content = resp.choices[0].message.content
+    try:
+        return json.loads(content or "{}")
+    except json.JSONDecodeError:
+        return None
 
-    wiki_text(영문 위키 원문 2,500자)는 프롬프트에 그대로 넣고, 검증에서
-    source_quote 원문 대조에 다시 쓴다. 세 번 모두 실패하면 ScriptValidationError.
+
+def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None):
+    """gpt-4o-mini로 제목 + 6컷 대본을 만든다.
+
+    1) 원문에서 모순·숫자 단서를 먼저 뽑고(_extract_facts) 그 재료를 프롬프트에 넣는다
+    2) 대본을 쓴 뒤 검증에서 걸린 컷만 골라 두 번까지 다시 쓴다(_repair_cut)
+    3) 그래도 걸리면 전체를 한 번 더 쓰고, 최종 실패면 ScriptValidationError
     """
     client = _get_client()
     wiki_text = str(wiki_text or source_detail or "")
-    prompt = SCRIPT_PROMPT.format(topic=topic, wiki_text=wiki_text[:2500])
+    facts = _extract_facts(client, topic, wiki_text)
+    prompt = SCRIPT_PROMPT.format(
+        topic=topic, wiki_text=wiki_text[:2500], fact_block=_fact_block(facts)
+    )
 
     last_problems = []
-    last_script = None
     fallback = None
-    attempts = 3                      # 1차 → 검증 실패 시 2회 더 쓴다 (짧게 쓴 대본을 늘려 잡는다)
-    for attempt in range(attempts):
+    for attempt in range(2):                      # 전체 대본은 최대 2번
         messages = [{"role": "user", "content": prompt}]
         if attempt:
-            lens = [len(_nospace(c.get("narration"))) for c in (last_script or {}).get("cuts", [])]
-            lengths = ", ".join(f"{i + 1}컷 {n}자" for i, n in enumerate(lens)) or "측정 불가"
-            prev_json = json.dumps(last_script, ensure_ascii=False) if last_script else ""
-            content = (
-                "직전 출력이 검증을 통과하지 못했다: "
-                + ", ".join(last_problems)
-                + f"\n직전 컷별 글자 수(공백 제외): {lengths} / 합계 {sum(lens)}자.\n"
-                + (
-                    "아래는 직전 대본이다. 구조·사실·source_quote는 그대로 두고 지적된 부분만 고쳐 "
-                    "전체 JSON을 처음부터 다시 출력해라.\n"
-                    + prev_json + "\n"
-                    if prev_json else "위 규칙을 모두 지켜 처음부터 다시 써라.\n"
-                )
-                + "고칠 때 반드시 지킬 것: "
-                "(1) 1컷은 공백 제외 22자 이내의 짧은 단정문 하나 — 이름·날짜를 넣느라 길어지면 빼고 "
-                "어긋나는 두 사실만 남긴다, "
-                "(2) 컷 2~5는 각각 두 문장 42~50자로 줄인다, "
-                "(3) 컷 3과 컷 4에 아라비아 숫자를 각각 1개 이상 — 4컷은 '그런데'에 이어지는 첫 문장에 "
-                "원문에 있는 연도·나이·개수·시각을 넣는다, "
-                "(4) 전체 narration 공백 제외 245~275자 — 넘치면 컷 2·5·6의 수식어를 덜어낸다, "
-                "(5) 컷 6의 '1이면 … 2면 …' 투표 문장은 그대로 둔다, "
-                "(6) 제목은 30자 이내, '미스터리' 금지. "
-                "JSON 하나만 출력."
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "직전 대본이 검증을 통과하지 못했다: "
+                    + ", ".join(last_problems)
+                    + ". 위 규칙을 모두 지켜 처음부터 다시 써라. "
+                    "컷 2~5는 각각 두 문장 45~55자, 컷 3·4에는 아라비아 숫자를 각각 1개 이상, "
+                    "전체는 공백 제외 270~305자, 컷 4는 '그런데'로 시작, "
+                    "컷 6에는 '1이면 … 2면 …' 투표와 첫 컷을 부르는 문장, "
+                    "source_quote는 영문 원문 문장 그대로, 제목은 30자 이내·'미스터리' 금지. "
+                    "JSON 하나만 출력.",
+                }
             )
-            messages.append({"role": "user", "content": content})
-        resp = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=messages,
-            response_format={"type": "json_object"},
-            temperature=0.75 if attempt == 0 else 0.5,
-        )
-        try:
-            raw = json.loads(resp.choices[0].message.content)
-        except json.JSONDecodeError as exc:
-            last_problems = [f"JSON 파싱 실패({exc})"]
+        raw = _chat_json(client, messages, temperature=0.7 if attempt == 0 else 0.5)
+        if raw is None:
+            last_problems = ["JSON 파싱 실패"]
             print(f"  [재시도 {attempt + 1}] JSON 파싱 실패")
             continue
-
-        if isinstance(raw, dict) and raw.get("error"):
+        if raw.get("error"):
             last_problems = [f"모델이 대본을 거부({raw.get('error')}) — 단서 부족 소재"]
             print(f"  [재시도 {attempt + 1}] {last_problems[0]}")
             continue
 
         script = _normalize_script(raw)
-        problems = validate(script, wiki_text or None)
-        if not problems:
-            total = sum(len(_nospace(c["narration"])) for c in script["cuts"])
-            print(f"  대본: '{script['title']}' / 6컷 / 공백 제외 {total}자 — 검증 통과")
-            return script
         if script["title"] and len(script["cuts"]) == CUT_COUNT:
             fallback = script
-        last_script = script
-        last_problems = problems
-        print(f"  [재시도 {attempt + 1}] 대본 검증 실패: {', '.join(problems)}")
+
+        # 문제가 난 컷만 골라 국소 수리 (전체를 다시 쓰면 다른 컷이 무너진다)
+        for _round in range(3):
+            issues = _issues(script, wiki_text or None)
+            if not issues:
+                total = sum(len(_nospace(c["narration"])) for c in script["cuts"])
+                print(f"  대본: '{script['title']}' / 6컷 / 공백 제외 {total}자 — 검증 통과")
+                return script
+            per_cut = {}
+            total_issue = None
+            for idx, msg in issues:
+                if idx is not None:
+                    per_cut.setdefault(idx, []).append(msg)
+                elif msg.startswith("전체 "):
+                    total_issue = msg
+            targets = sorted(per_cut)[:2]
+            if not targets and total_issue:
+                # 총량만 어긋나면 가장 짧은(또는 긴) 컷 하나를 고쳐 분량을 맞춘다
+                cut_lens = [len(_nospace(c.get("narration"))) for c in script["cuts"]]
+                if sum(cut_lens) < SCRIPT_CHARS_RANGE[0]:
+                    # 늘릴 때는 1컷(훅)이 아니라 본문 컷(2~5)에서 가장 짧은 컷을 고른다
+                    body = {i: cut_lens[i] for i in range(1, min(5, len(cut_lens)))}
+                    targets = [min(body, key=body.get)] if body else [0]
+                else:
+                    targets = [cut_lens.index(max(cut_lens))]
+                total_now = sum(cut_lens)
+                low, high = SCRIPT_CHARS_RANGE
+                if total_now < low:
+                    hint = f"전체 {total_now}자 — 목표 {low}~{high}자에 {low - total_now}자 모자란다. 이 컷을 늘려라"
+                else:
+                    hint = f"전체 {total_now}자 — 목표 {low}~{high}자보다 {total_now - high}자 많다. 이 컷을 줄여라"
+                per_cut[targets[0]] = [hint]
+            if not targets:
+                break                              # 제목 등 컷과 무관한 문제 → 전체 재작성
+            repaired = False
+            for idx in targets:
+                if _repair_cut(client, script, idx, per_cut[idx], topic, wiki_text):
+                    repaired = True
+            if not repaired:
+                break
+        if script["title"] and len(script["cuts"]) == CUT_COUNT:
+            fallback = script
+        last_problems = [msg for _, msg in _issues(script, wiki_text or None)]
+        print(f"  [재시도 {attempt + 1}] 대본 검증 실패: {', '.join(last_problems)}")
 
     raise ScriptValidationError(" / ".join(last_problems), fallback=fallback)
 
