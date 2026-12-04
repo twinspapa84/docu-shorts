@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:06:04+09:00",
+  "updated_at": "2026-12-04T15:13:50+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -87,6 +87,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Camille_Lepage",
       "source": "wikipedia",
       "used_at": "2026-12-04T15:06:04+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Nozomi Momoi",
+      "source_title": "Nozomi Momoi",
+      "source_url": "https://en.wikipedia.org/wiki/Nozomi_Momoi",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T15:13:50+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
