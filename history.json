@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:25:53+09:00",
+  "updated_at": "2026-12-04T15:31:26+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -111,6 +111,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Fred_Goetz",
       "source": "wikipedia",
       "used_at": "2026-12-04T15:25:53+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Ronald Hughes",
+      "source_title": "Ronald Hughes",
+      "source_url": "https://en.wikipedia.org/wiki/Ronald_Hughes",
+      "source": "wikipedia",
+      "used_at": "2026-12-04T15:31:26+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
