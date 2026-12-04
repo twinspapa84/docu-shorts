@@ -733,9 +733,14 @@ def generate_docu_script(topic, summary=None, source_detail=None, wiki_text=None
                     repaired = True
             if not repaired:
                 break
+        remaining = _issues(script, wiki_text or None)
+        if not remaining:                          # 마지막 수리에서 통과한 경우
+            total = sum(len(_nospace(c["narration"])) for c in script["cuts"])
+            print(f"  대본: '{script['title']}' / 6컷 / 공백 제외 {total}자 — 검증 통과")
+            return script
         if script["title"] and len(script["cuts"]) == CUT_COUNT:
             fallback = script
-        last_problems = [msg for _, msg in _issues(script, wiki_text or None)]
+        last_problems = [msg for _, msg in remaining]
         print(f"  [재시도 {attempt + 1}] 대본 검증 실패: {', '.join(last_problems)}")
 
     raise ScriptValidationError(" / ".join(last_problems), fallback=fallback)
