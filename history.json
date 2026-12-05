@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-05T03:24:34+09:00",
+  "updated_at": "2026-12-05T18:50:07+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -199,6 +199,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Henry_Lee_Lucas",
       "source": "wikipedia_twist",
       "used_at": "2026-12-05T03:24:34+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Murder trial of O. J. Simpson",
+      "source_title": "Murder trial of O. J. Simpson",
+      "source_url": "https://en.wikipedia.org/wiki/Murder_trial_of_O._J._Simpson",
+      "source": "wikipedia_twist",
+      "used_at": "2026-12-05T18:50:07+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
