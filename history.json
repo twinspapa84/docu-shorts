@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-06T18:32:07+09:00",
+  "updated_at": "2026-12-07T03:18:27+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -223,6 +223,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Thelma_Todd",
       "source": "wikipedia",
       "used_at": "2026-12-06T18:32:07+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "줄리언 샌즈",
+      "source_title": "Julian Sands",
+      "source_url": "https://en.wikipedia.org/wiki/Julian_Sands",
+      "source": "wikipedia",
+      "used_at": "2026-12-07T03:18:27+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
