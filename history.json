@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-06T03:28:11+09:00",
+  "updated_at": "2026-12-06T18:32:07+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -215,6 +215,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Wrongful_conviction_of_Peter_Sullivan",
       "source": "wikipedia_twist",
       "used_at": "2026-12-06T03:28:11+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "셀마 토드",
+      "source_title": "Thelma Todd",
+      "source_url": "https://en.wikipedia.org/wiki/Thelma_Todd",
+      "source": "wikipedia",
+      "used_at": "2026-12-06T18:32:07+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
