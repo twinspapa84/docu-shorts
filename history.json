@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-07T03:18:27+09:00",
+  "updated_at": "2026-12-07T19:35:37+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -231,6 +231,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Julian_Sands",
       "source": "wikipedia",
       "used_at": "2026-12-07T03:18:27+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Robert Eugene Brashers",
+      "source_title": "Robert Eugene Brashers",
+      "source_url": "https://en.wikipedia.org/wiki/Robert_Eugene_Brashers",
+      "source": "wikipedia_twist",
+      "used_at": "2026-12-07T19:35:37+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
