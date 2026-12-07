@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-07T19:35:37+09:00",
+  "updated_at": "2026-12-08T08:19:33+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -239,6 +239,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Robert_Eugene_Brashers",
       "source": "wikipedia_twist",
       "used_at": "2026-12-07T19:35:37+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Lenny Breau",
+      "source_title": "Lenny Breau",
+      "source_url": "https://en.wikipedia.org/wiki/Lenny_Breau",
+      "source": "wikipedia",
+      "used_at": "2026-12-08T08:19:33+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
