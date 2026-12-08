@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-08T21:25:36+09:00",
+  "updated_at": "2026-12-09T06:40:57+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -255,6 +255,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Nicole_Brown_Simpson",
       "source": "wikipedia",
       "used_at": "2026-12-08T21:25:36+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Jacques Freitag",
+      "source_title": "Jacques Freitag",
+      "source_url": "https://en.wikipedia.org/wiki/Jacques_Freitag",
+      "source": "wikipedia",
+      "used_at": "2026-12-09T06:40:57+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
