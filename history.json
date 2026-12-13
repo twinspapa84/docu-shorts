@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-12T10:51:55+09:00",
+  "updated_at": "2026-12-13T10:36:38+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -271,6 +271,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Dorothy_Arnold",
       "source": "manual",
       "used_at": "2026-12-12T10:51:55+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Angelo Bruno",
+      "source_title": "Angelo Bruno",
+      "source_url": "https://en.wikipedia.org/wiki/Angelo_Bruno",
+      "source": "wikipedia",
+      "used_at": "2026-12-13T10:36:38+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
