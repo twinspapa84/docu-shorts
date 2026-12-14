@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-14T10:23:01+09:00",
+  "updated_at": "2026-12-15T01:24:38+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -295,6 +295,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Roberto_Calvi",
       "source": "wikipedia",
       "used_at": "2026-12-14T10:23:01+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "Dougal Robertson",
+      "source_title": "Dougal Robertson",
+      "source_url": "https://en.wikipedia.org/wiki/Dougal_Robertson",
+      "source": "wikipedia_twist",
+      "used_at": "2026-12-15T01:24:38+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
