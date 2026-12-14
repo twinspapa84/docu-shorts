@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-14T00:03:31+09:00",
+  "updated_at": "2026-12-14T10:23:01+09:00",
   "used": [
     {
       "topic": "‘The Murder of JonBenét Ramsey’ true story: Inside the unsolved 1996 case",
@@ -287,6 +287,14 @@
       "source_url": "https://en.wikipedia.org/wiki/Anneka_Di_Lorenzo",
       "source": "wikipedia",
       "used_at": "2026-12-14T00:03:31+09:00",
+      "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
+    },
+    {
+      "topic": "로베르토 칼비",
+      "source_title": "Roberto Calvi",
+      "source_url": "https://en.wikipedia.org/wiki/Roberto_Calvi",
+      "source": "wikipedia",
+      "used_at": "2026-12-14T10:23:01+09:00",
       "metadata": "/home/runner/work/docu-shorts/docu-shorts/output/metadata.json"
     }
   ]
